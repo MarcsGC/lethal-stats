@@ -1,0 +1,13 @@
+WEB DE ESTADISTICAS (GitHub Pages)
+
+Primera vez:
+1. Entra en https://github.com/new y crea un repositorio llamado lethal-stats, publico y VACIO (sin README).
+2. Haz doble clic en primera_vez.bat. Si te pide iniciar sesion en GitHub, hazlo.
+3. En el repositorio: Settings > Pages > Branch: main, carpeta / (root) > Save.
+4. En un par de minutos la web estara en https://marcsgc.github.io/lethal-stats/
+
+Despues:
+- El mod RoundStats ejecuta actualizar.bat al acabar cada ronda y sube los datos solo.
+- Tambien puedes hacer doble clic en actualizar.bat cuando quieras.
+- Si algo falla, mira actualizar.log en esta carpeta.
+- Solo se suben las rondas de la ranura de guardado 3 (se cambia en BepInEx\RoundStats\build_stats.py, linea RANURAS).

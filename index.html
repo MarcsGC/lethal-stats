@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corocorp · Registro de empleados</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+  :root {
+    --bg: #070807;
+    --panel: #0e100d;
+    --line: #2a2418;
+    --orange: #ff6b1a;
+    --orange-dim: #8a3d12;
+    --amber: #ffb347;
+    --green: #6cff8c;
+    --red: #ff3b3b;
+    --text: #e9dccb;
+    --muted: #8b7f6f;
+    --series: #ff6b1a, #6cff8c, #4fc3ff, #ffd23f, #ff4fa3, #b18cff, #ff3b3b, #3fffe0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 14px;
+    line-height: 1.45;
+    min-height: 100vh;
+    background:
+      radial-gradient(ellipse at 50% -10%, rgba(255,107,26,.13), transparent 60%),
+      var(--bg);
+  }
+  /* líneas de monitor CRT */
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 2px, rgba(0,0,0,.22) 2px 3px);
+    mix-blend-mode: multiply;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 49;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.65) 100%);
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1, h2, .vt { font-family: "VT323", ui-monospace, monospace; font-weight: 400; letter-spacing: .04em; }
+  header.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; border-bottom: 2px solid var(--orange); padding-bottom: 14px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo { width: 54px; height: 54px; border: 2px solid var(--orange); display: grid; place-items: center; font-family: "VT323"; font-size: 30px; color: var(--orange); text-shadow: 0 0 8px rgba(255,107,26,.7); }
+  h1 { margin: 0; font-size: 44px; line-height: .9; color: var(--orange); text-shadow: 0 0 12px rgba(255,107,26,.55); text-transform: uppercase; }
+  .sub { color: var(--muted); margin-top: 4px; }
+  .blink { animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .ctrl { display: flex; flex-direction: column; gap: 4px; }
+  .ctrl label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+  select {
+    background: #000; color: var(--amber); border: 1px solid var(--orange-dim); font: inherit; padding: 7px 10px; min-width: 240px; max-width: 100%;
+  }
+  select:focus { outline: 1px solid var(--orange); }
+  .quota { margin: 18px 0 6px; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+  .quota .q { border: 1px solid var(--line); background: var(--panel); padding: 10px 12px; }
+  .quota .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+  .quota .v { font-family: "VT323"; font-size: 30px; color: var(--amber); line-height: 1.05; }
+  .bar { height: 8px; background: #1b1610; margin-top: 6px; position: relative; overflow: hidden; }
+  .bar > i { position: absolute; inset: 0 auto 0 0; background: var(--orange); box-shadow: 0 0 8px var(--orange); }
+  section { margin-top: 26px; }
+  h2 { font-size: 30px; color: var(--orange); margin: 0 0 10px; text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
+  h2::before { content: ">"; color: var(--amber); }
+  .row2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .row2 h2 { margin: 0; }
+  .panel { border: 1px solid var(--line); background: linear-gradient(180deg, rgba(255,107,26,.04), transparent 40%), var(--panel); padding: 16px; position: relative; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 2px solid var(--orange); }
+  .panel::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; }
+  .panel::after { bottom: -2px; right: -2px; border-left: 0; border-top: 0; }
+  .podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .card { border: 1px solid var(--line); background: var(--panel); padding: 14px; position: relative; overflow: hidden; }
+  .card .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+  .card .v { font-family: "VT323"; font-size: 46px; line-height: 1; color: var(--orange); text-shadow: 0 0 10px rgba(255,107,26,.45); margin-top: 6px; }
+  .card .n { font-weight: 600; color: var(--text); margin-top: 2px; overflow-wrap: anywhere; }
+  .card .ico { position: absolute; right: 10px; top: 6px; font-family: "VT323"; font-size: 40px; color: rgba(255,107,26,.18); }
+  .card.bad .v { color: var(--red); text-shadow: 0 0 10px rgba(255,59,59,.45); }
+  .card.good .v { color: var(--green); text-shadow: 0 0 10px rgba(108,255,140,.4); }
+  .tw { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 10px; text-align: right; white-space: nowrap; border-bottom: 1px dashed #2a2418; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 400; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; cursor: pointer; user-select: none; }
+  th.on { color: var(--amber); }
+  th.on::after { content: attr(data-dir); color: var(--orange); margin-left: 4px; }
+  tbody tr:hover td { background: rgba(255,107,26,.07); }
+  td.name { color: var(--amber); font-weight: 600; cursor: pointer; }
+  td.name:hover { text-decoration: underline; }
+  .split { display: flex; height: 10px; min-width: 120px; background: #1b1610; }
+  .split i { display: block; height: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; color: var(--muted); font-size: 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; display: inline-block; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart text { fill: var(--muted); font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; }
+  .chart .domain, .chart .tick line { stroke: #3a3022; }
+  .tip { position: absolute; pointer-events: none; background: #000; border: 1px solid var(--orange); padding: 6px 9px; font-size: 12px; white-space: nowrap; z-index: 5; box-shadow: 0 0 12px rgba(255,107,26,.35); }
+  .tip b { color: var(--amber); }
+  .empty { color: var(--muted); padding: 22px 0; text-align: center; }
+  .empty .vt { font-size: 28px; color: var(--orange); display: block; }
+  .ficha { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .ficha > div { border-left: 2px solid var(--orange-dim); padding: 4px 10px; }
+  .ficha .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .ficha .v { font-family: "VT323"; font-size: 28px; color: var(--amber); line-height: 1.1; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); font-size: 12px; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  details summary { cursor: pointer; color: var(--amber); }
+  details p { margin: 6px 0; }
+  @media (max-width: 600px) { h1 { font-size: 34px; } .card .v { font-size: 38px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">C</div>
+      <div>
+        <h1>Corocorp · Registro</h1>
+        <div class="sub">Rendimiento de empleados contratados <span id="estado"></span><span class="blink">_</span></div>
+      </div>
+    </div>
+    <div class="ctrl">
+      <label for="sel-campana">Campaña</label>
+      <select id="sel-campana"></select>
+    </div>
+  </header>
+
+  <div class="quota" id="cuota"></div>
+
+  <section>
+    <h2>Podio</h2>
+    <div class="podium" id="podio"></div>
+  </section>
+
+  <section>
+    <h2>Empleados</h2>
+    <div class="panel tw"><table id="tabla"></table></div>
+    <p class="muted">Pulsa una columna para ordenar, o un nombre para ver su ficha.</p>
+  </section>
+
+  <section class="grid2">
+    <div>
+      <h2>Chatarra por ronda</h2>
+      <div class="panel chart" id="g-rondas"></div>
+    </div>
+    <div>
+      <h2>Causas de muerte</h2>
+      <div class="panel chart" id="g-causas"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="row2">
+      <h2>Desglose</h2>
+      <select id="sel-desglose">
+        <option value="luna">Por luna</option>
+        <option value="cuota">Por cuota</option>
+        <option value="sesion">Por sesión de juego</option>
+        <option value="ronda">Por ronda</option>
+      </select>
+    </div>
+    <div class="panel tw"><table id="desglose"></table></div>
+  </section>
+
+  <section id="sec-ficha">
+    <div class="row2">
+      <h2>Ficha de empleado</h2>
+      <select id="sel-jugador"></select>
+    </div>
+    <div class="panel" id="ficha"></div>
+  </section>
+
+  <section>
+    <details>
+      <summary>Cómo se cuenta cada cosa</summary>
+      <p class="muted">Chatarra: el valor de cada objeto se apunta al primer jugador que lo cogió en la ronda, y solo cuando llega a la nave. Lo que ya estaba en la nave al aterrizar no cuenta.</p>
+      <p class="muted">Bajas: un monstruo muerto cuenta para el último jugador que lo golpeó en los 15 segundos anteriores.</p>
+      <p class="muted">Distancia: metros andados en horizontal, sin teletransportes. Tiempo: dentro del edificio, en la nave o fuera, solo mientras el jugador está vivo; los porcentajes son sobre ese tiempo.</p>
+      <p class="muted">Campaña: una partida desde cero en la ranura de guardado. Empieza otra cuando os despiden o se borra la partida.</p>
+    </details>
+  </section>
+
+  <footer>
+    <span id="actualizado">—</span>
+    <span>Datos del mod RoundStats · La Compañía agradece tu esfuerzo.</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const COLORS = getComputedStyle(document.documentElement).getPropertyValue('--series').split(',').map((s) => s.trim());
+  const ZONAS = [['dentro', 'Dentro', '#ff6b1a'], ['nave', 'Nave', '#4fc3ff'], ['fuera', 'Fuera', '#6cff8c']];
+  const fmt = {
+    int: d3.format(',d'),
+    money: (v) => '$' + d3.format(',d')(Math.round(v || 0)),
+    dist: (m) => (m >= 1000 ? d3.format(',.1f')(m / 1000) + ' km' : d3.format(',d')(Math.round(m || 0)) + ' m'),
+    time: (s) => { s = Math.round(+s || 0); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60; return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}:${String(r).padStart(2, '0')}`; },
+    sesion: (p) => { const m = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})/.exec(p || ''); return m ? `${m[3]}/${m[2]} ${m[4]}:${m[5]}` : (p || '?'); },
+    luna: (l) => String(l || '?').replace(/^\d+\s+/, ''),
+  };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const empty = (msg) => { const d = el('div', 'empty'); d.append(el('span', 'vt', 'SIN SEÑAL'), el('span', null, msg)); return d; };
+  const n = (v) => +v || 0;
+  const causasDe = (r) => String(r.causas || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+  let ALL = [];
+  const state = { campana: 'actual', sort: { key: 'chatarra_valor', dir: -1 }, desglose: 'luna', jugador: null };
+
+  // ---------- campañas ----------
+  function campanas() {
+    return Array.from(d3.group(ALL, (r) => r.campana || 'Sin campaña'), ([campana, rs]) => ({
+      campana, inicio: d3.min(rs, (r) => String(r.inicio || r.partida)), rondas: new Set(rs.map((r) => r.ronda_id)).size,
+    })).sort((a, b) => d3.descending(a.inicio, b.inicio));
+  }
+  function seleccion() {
+    if (state.campana === 'todas') return ALL;
+    const lista = campanas();
+    const obj = state.campana === 'actual' ? (lista[0] && lista[0].campana) : state.campana;
+    return ALL.filter((r) => (r.campana || 'Sin campaña') === obj);
+  }
+
+  // ---------- cálculos ----------
+  function totales(rows) {
+    return Array.from(d3.group(rows, (r) => r.jugador), ([jugador, rs]) => {
+      const t = {
+        jugador, rondas: rs.length,
+        chatarra_valor: d3.sum(rs, (r) => n(r.chatarra_valor)), chatarra_objetos: d3.sum(rs, (r) => n(r.chatarra_objetos)),
+        muertes: d3.sum(rs, (r) => n(r.muertes)), bajas: d3.sum(rs, (r) => n(r.bajas)),
+        dano_hecho: d3.sum(rs, (r) => n(r.dano_hecho)), dano_recibido: d3.sum(rs, (r) => n(r.dano_recibido)),
+        distancia_m: d3.sum(rs, (r) => n(r.distancia_m)),
+        dentro: d3.sum(rs, (r) => n(r.segundos_dentro)), nave: d3.sum(rs, (r) => n(r.segundos_nave)), fuera: d3.sum(rs, (r) => n(r.segundos_fuera)),
+        mejor_ronda: d3.max(rs, (r) => n(r.chatarra_valor)) || 0,
+      };
+      const vivo = t.dentro + t.nave + t.fuera;
+      for (const [z] of ZONAS) t['pct_' + z] = vivo > 0 ? Math.round((100 * t[z]) / vivo) : 0;
+      const lunas = d3.rollups(rs, (v) => v.length, (r) => fmt.luna(r.luna));
+      const causas = d3.rollups(rs.flatMap(causasDe), (v) => v.length, (c) => c);
+      const mejor = d3.greatest(rs, (r) => n(r.chatarra_valor));
+      t.luna_favorita = lunas.length ? d3.greatest(lunas, (d) => d[1])[0] : '—';
+      t.muerte_habitual = causas.length ? d3.greatest(causas, (d) => d[1])[0] : 'Nunca ha muerto';
+      t.mejor_luna = mejor && n(mejor.chatarra_valor) > 0 ? fmt.luna(mejor.luna) : '';
+      t.por_ronda = t.rondas ? t.chatarra_valor / t.rondas : 0;
+      return t;
+    });
+  }
+
+  // ---------- dibujo ----------
+  function drawCuota(rows) {
+    const box = document.getElementById('cuota'); box.replaceChildren();
+    const last = d3.greatest(rows, (r) => String(r.inicio || r.partida) + String(r.ronda).padStart(4, '0'));
+    const add = (k, v, pct) => {
+      const q = el('div', 'q'); q.append(el('div', 'k', k), el('div', 'v', v));
+      if (pct != null) { const b = el('div', 'bar'); const i = el('i'); i.style.width = Math.min(100, pct) + '%'; b.append(i); q.append(b); }
+      box.append(q);
+    };
+    const rondas = new Set(rows.map((r) => r.ronda_id)).size;
+    add('Rondas', fmt.int(rondas));
+    add('Chatarra a la nave', fmt.money(d3.sum(rows, (r) => n(r.chatarra_valor))));
+    add('Muertes', fmt.int(d3.sum(rows, (r) => n(r.muertes))));
+    if (last && n(last.cuota_num) > 0) {
+      add(`Cuota nº ${last.cuota_num}`, `${fmt.money(last.cuota_llevado)} / ${fmt.money(last.cuota_objetivo)}`, n(last.cuota_objetivo) ? (100 * n(last.cuota_llevado)) / n(last.cuota_objetivo) : 0);
+      add('Días para la entrega', fmt.int(last.dias_para_fecha));
+    }
+  }
+
+  function drawPodio(tot) {
+    const box = document.getElementById('podio'); box.replaceChildren();
+    const cats = [
+      ['Más chatarra', 'chatarra_valor', fmt.money, '$', 'good'],
+      ['Más muertes', 'muertes', fmt.int, '☠', 'bad'],
+      ['Más bajas', 'bajas', fmt.int, '⚔', ''],
+      ['Más distancia', 'distancia_m', fmt.dist, '≫', ''],
+      ['Más tiempo dentro', 'dentro', fmt.time, '▣', ''],
+    ];
+    for (const [k, key, f, ico, cls] of cats) {
+      const best = d3.greatest(tot, (t) => t[key]);
+      const c = el('div', 'card ' + cls);
+      c.append(el('div', 'ico', ico), el('div', 'k', k), el('div', 'v', best && best[key] > 0 ? f(best[key]) : '—'), el('div', 'n', best && best[key] > 0 ? best.jugador : 'Nadie todavía'));
+      box.append(c);
+    }
+  }
+
+  function drawTabla(tot) {
+    const t = document.getElementById('tabla'); t.replaceChildren();
+    if (!tot.length) { const tr = el('tr'); const td = el('td'); td.colSpan = 12; td.append(empty('Todavía no hay rondas en esta campaña.')); tr.append(td); t.append(tr); return; }
+    const cols = [
+      ['jugador', 'Empleado', (r) => r.jugador],
+      ['rondas', 'Rondas', (r) => fmt.int(r.rondas)],
+      ['chatarra_valor', 'Chatarra', (r) => fmt.money(r.chatarra_valor)],
+      ['por_ronda', '$/ronda', (r) => fmt.money(r.por_ronda)],
+      ['chatarra_objetos', 'Objetos', (r) => fmt.int(r.chatarra_objetos)],
+      ['muertes', 'Muertes', (r) => fmt.int(r.muertes)],
+      ['bajas', 'Bajas', (r) => fmt.int(r.bajas)],
+      ['dano_hecho', 'Daño hecho', (r) => fmt.int(r.dano_hecho)],
+      ['dano_recibido', 'Daño recib.', (r) => fmt.int(r.dano_recibido)],
+      ['distancia_m', 'Distancia', (r) => fmt.dist(r.distancia_m)],
+      ['dentro', 'Dentro', (r) => `${fmt.time(r.dentro)} · ${r.pct_dentro}%`],
+      ['nave', 'Nave', (r) => `${fmt.time(r.nave)} · ${r.pct_nave}%`],
+      ['fuera', 'Fuera', (r) => `${fmt.time(r.fuera)} · ${r.pct_fuera}%`],
+      ['_split', 'Reparto', null],
+      ['mejor_ronda', 'Récord ronda', (r) => fmt.money(r.mejor_ronda)],
+    ];
+    const thead = el('thead'), hr = el('tr');
+    for (const [key, label] of cols) {
+      const th = el('th', null, label);
+      if (key !== '_split') {
+        if (state.sort.key === key) { th.className = 'on'; th.dataset.dir = state.sort.dir > 0 ? '▲' : '▼'; }
+        th.addEventListener('click', () => { state.sort = { key, dir: state.sort.key === key ? -state.sort.dir : (key === 'jugador' ? 1 : -1) }; render(); });
+      }
+      hr.append(th);
+    }
+    thead.append(hr);
+    const { key, dir } = state.sort;
+    const rows = tot.slice().sort((a, b) => (key === 'jugador' ? dir * d3.ascending(a.jugador, b.jugador) : dir * (a[key] - b[key])));
+    const tb = el('tbody');
+    for (const r of rows) {
+      const tr = el('tr');
+      for (const [k, , f] of cols) {
+        const td = el('td');
+        if (k === '_split') {
+          const s = el('div', 'split'); s.title = ZONAS.map(([z, l]) => `${l} ${r['pct_' + z]}%`).join(' · ');
+          for (const [z, , c] of ZONAS) { const i = el('i'); i.style.width = r['pct_' + z] + '%'; i.style.background = c; s.append(i); }
+          td.append(s);
+        } else td.textContent = f(r);
+        if (k === 'jugador') { td.className = 'name'; td.addEventListener('click', () => { state.jugador = r.jugador; render(); document.getElementById('sec-ficha').scrollIntoView({ behavior: 'smooth' }); }); }
+        tr.append(td);
+      }
+      tb.append(tr);
+    }
+    t.append(thead, tb);
+  }
+
+  function tooltip(box) { const tip = el('div', 'tip'); tip.hidden = true; box.append(tip); return tip; }
+  function placeTip(box, tip, x, y) {
+    tip.hidden = false;
+    tip.style.left = Math.max(0, Math.min(box.clientWidth - tip.offsetWidth - 4, x + 12)) + 'px';
+    tip.style.top = Math.max(0, y + 12) + 'px';
+  }
+
+  function drawRondas(rows, jugadores, color) {
+    const box = document.getElementById('g-rondas'); box.replaceChildren();
+    const rondas = Array.from(new Map(rows.slice().sort((a, b) => d3.ascending(String(a.inicio || a.partida), String(b.inicio || b.partida)) || (n(a.ronda) - n(b.ronda)))
+      .map((r) => [r.ronda_id, { id: r.ronda_id, partida: r.partida, luna: fmt.luna(r.luna), cuota: r.cuota_num }])).values());
+    if (!rondas.length) { box.append(empty('Aún no hay rondas registradas.')); return; }
+    const W = Math.max(300, box.clientWidth - 32), H = 260, m = { t: 14, r: 12, b: 28, l: 56 };
+    const x = d3.scalePoint().domain(rondas.map((r) => r.id)).range([m.l, W - m.r]).padding(0.5);
+    const y = d3.scaleLinear().domain([0, Math.max(100, d3.max(rows, (r) => n(r.chatarra_valor)) || 0)]).nice().range([H - m.b, m.t]);
+    const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`);
+    const every = Math.ceil(rondas.length / 12);
+    svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSizeOuter(0).tickFormat((id, i) => (i % every === 0 ? `R${i + 1}` : '')));
+    svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat((v) => '$' + fmt.int(v)))
+      .call((g) => g.select('.domain').remove()).call((g) => g.selectAll('.tick line').attr('x2', W - m.l - m.r).attr('stroke-dasharray', '2,4'));
+    for (const j of jugadores) {
+      const pts = rondas.map((r) => { const row = rows.find((q) => q.ronda_id === r.id && q.jugador === j); return row ? { r, v: n(row.chatarra_valor) } : null; }).filter(Boolean);
+      const path = svg.append('path').datum(pts).attr('fill', 'none').attr('stroke', color(j)).attr('stroke-width', 2)
+        .style('filter', `drop-shadow(0 0 3px ${color(j)})`).attr('d', d3.line().x((p) => x(p.r.id)).y((p) => y(p.v)));
+      const len = path.node().getTotalLength ? 2000 : 0;
+      path.attr('stroke-dasharray', `${len} ${len}`).attr('stroke-dashoffset', len).transition().duration(900).attr('stroke-dashoffset', 0);
+      svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', (p) => x(p.r.id)).attr('cy', (p) => y(p.v)).attr('r', 3.5).attr('fill', color(j));
+    }
+    const cursor = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).attr('stroke', '#ff6b1a').attr('stroke-opacity', 0);
+    box.append(svg.node());
+    const tip = tooltip(box);
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+      .on('pointermove', (ev) => {
+        const [px] = d3.pointer(ev);
+        const near = d3.least(rondas, (r) => Math.abs(x(r.id) - px)); if (!near) return;
+        cursor.attr('x1', x(near.id)).attr('x2', x(near.id)).attr('stroke-opacity', 0.5);
+        tip.replaceChildren(el('b', null, `R${rondas.indexOf(near) + 1} · ${near.luna}`), el('div', 'muted', fmt.sesion(near.partida) + (n(near.cuota) ? ` · cuota ${near.cuota}` : '')));
+        for (const j of jugadores) { const row = rows.find((q) => q.ronda_id === near.id && q.jugador === j); if (row) { const d = el('div', null, `${j}: ${fmt.money(row.chatarra_valor)}`); d.style.color = color(j); tip.append(d); } }
+        const [bx, by] = d3.pointer(ev, box); placeTip(box, tip, bx, by);
+      }).on('pointerleave', () => { tip.hidden = true; cursor.attr('stroke-opacity', 0); });
+    box.append(legend(jugadores, color));
+  }
+
+  function drawCausas(rows, jugadores, color) {
+    const box = document.getElementById('g-causas'); box.replaceChildren();
+    const data = [];
+    for (const r of rows) for (const c of causasDe(r)) data.push({ causa: c, jugador: r.jugador });
+    if (!data.length) { box.append(empty('Nadie ha muerto todavía. Disfrutadlo mientras dure.')); return; }
+    const causas = d3.rollups(data, (v) => v.length, (d) => d.causa).sort((a, b) => b[1] - a[1]);
+    const W = Math.max(300, box.clientWidth - 32), bar = 28, m = { t: 4, r: 36, b: 4, l: 120 };
+    const H = m.t + m.b + causas.length * bar;
+    const x = d3.scaleLinear().domain([0, causas[0][1]]).range([m.l, W - m.r]);
+    const y = d3.scaleBand().domain(causas.map((d) => d[0])).range([m.t, H - m.b]).padding(0.28);
+    const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`);
+    box.append(svg.node());
+    const tip = tooltip(box);
+    for (const [causa, total] of causas) {
+      let acc = 0;
+      for (const j of jugadores) {
+        const c = data.filter((d) => d.causa === causa && d.jugador === j).length; if (!c) continue;
+        svg.append('rect').attr('x', x(acc)).attr('y', y(causa)).attr('height', y.bandwidth()).attr('fill', color(j)).attr('width', 0)
+          .on('pointermove', (ev) => { tip.replaceChildren(el('b', null, causa), el('div', null, `${j}: ${c}`)); const [bx, by] = d3.pointer(ev, box); placeTip(box, tip, bx, by); })
+          .on('pointerleave', () => { tip.hidden = true; })
+          .transition().duration(700).attr('width', Math.max(1, x(acc + c) - x(acc)));
+        acc += c;
+      }
+      svg.append('text').attr('x', m.l - 8).attr('y', y(causa) + y.bandwidth() / 2).attr('dy', '0.35em').attr('text-anchor', 'end').text(causa);
+      svg.append('text').attr('x', x(total) + 6).attr('y', y(causa) + y.bandwidth() / 2).attr('dy', '0.35em').style('fill', '#e9dccb').text(total);
+    }
+    box.append(legend(jugadores, color));
+  }
+
+  function legend(jugadores, color) {
+    const l = el('div', 'legend');
+    for (const j of jugadores) { const s = el('span'); const i = el('i'); i.style.background = color(j); s.append(i, document.createTextNode(j)); l.append(s); }
+    return l;
+  }
+
+  function drawDesglose(rows) {
+    const t = document.getElementById('desglose'); t.replaceChildren();
+    if (!rows.length) { const tr = el('tr'); const td = el('td'); td.colSpan = 8; td.append(empty('Nada que desglosar todavía.')); tr.append(td); t.append(tr); return; }
+    const dim = state.desglose;
+    const keyOf = {
+      luna: (r) => fmt.luna(r.luna),
+      cuota: (r) => (n(r.cuota_num) > 0 ? (state.campana === 'todas' ? `${r.campana} · cuota ${r.cuota_num}` : `Cuota ${r.cuota_num}`) : 'Sin datos de cuota'),
+      sesion: (r) => fmt.sesion(r.partida),
+      ronda: (r) => `${fmt.sesion(r.partida)} · R${r.ronda} · ${fmt.luna(r.luna)}`,
+    }[dim];
+    const grupos = Array.from(d3.group(rows, keyOf), ([grupo, rs]) => {
+      const porJ = d3.rollups(rs, (v) => d3.sum(v, (r) => n(r.chatarra_valor)), (r) => r.jugador);
+      const best = d3.greatest(porJ, (d) => d[1]);
+      let nota = '';
+      if (dim === 'cuota' && n(rs[0].cuota_num) > 0) nota = 'objetivo ' + fmt.money(d3.max(rs, (r) => n(r.cuota_objetivo)));
+      if (rs.some((r) => r.despedidos === true)) nota = (nota ? nota + ' · ' : '') + 'DESPEDIDOS';
+      return {
+        grupo, orden: dim === 'luna' ? -d3.sum(rs, (r) => n(r.chatarra_valor)) : d3.min(rs, (r) => String(r.inicio || r.partida) + String(r.ronda).padStart(4, '0')),
+        rondas: new Set(rs.map((r) => r.ronda_id)).size, chatarra: d3.sum(rs, (r) => n(r.chatarra_valor)),
+        muertes: d3.sum(rs, (r) => n(r.muertes)), bajas: d3.sum(rs, (r) => n(r.bajas)),
+        mvp: best && best[1] > 0 ? `${best[0]} (${fmt.money(best[1])})` : '—', nota: nota || '—',
+      };
+    });
+    grupos.sort((a, b) => (dim === 'luna' ? a.orden - b.orden : d3.descending(a.orden, b.orden)));
+    const head = el('thead'), hr = el('tr');
+    for (const h of [{ luna: 'Luna', cuota: 'Cuota', sesion: 'Sesión', ronda: 'Ronda' }[dim], 'Rondas', 'Chatarra', 'Muertes', 'Bajas', 'Más chatarra', 'Nota']) { const th = el('th', null, h); th.style.cursor = 'default'; hr.append(th); }
+    head.append(hr);
+    const tb = el('tbody');
+    for (const g of grupos) {
+      const tr = el('tr');
+      for (const v of [g.grupo, fmt.int(g.rondas), fmt.money(g.chatarra), fmt.int(g.muertes), fmt.int(g.bajas), g.mvp, g.nota]) tr.append(el('td', null, v));
+      if (g.nota.includes('DESPEDIDOS')) tr.lastChild.style.color = 'var(--red)';
+      tb.append(tr);
+    }
+    t.append(head, tb);
+  }
+
+  function drawFicha(tot) {
+    const sel = document.getElementById('sel-jugador'), box = document.getElementById('ficha');
+    const names = tot.map((t) => t.jugador).sort(d3.ascending);
+    if (!names.includes(state.jugador)) state.jugador = names[0] || null;
+    sel.replaceChildren(...names.map((nm) => new Option(nm, nm)));
+    sel.value = state.jugador || '';
+    box.replaceChildren();
+    const r = tot.find((t) => t.jugador === state.jugador);
+    if (!r) { box.append(empty('Todavía no hay empleados registrados.')); return; }
+    const grid = el('div', 'ficha');
+    const items = [
+      ['Rondas', fmt.int(r.rondas)], ['Chatarra metida', fmt.money(r.chatarra_valor)], ['Media por ronda', fmt.money(r.por_ronda)],
+      ['Muertes', fmt.int(r.muertes)], ['Bajas', fmt.int(r.bajas)], ['Distancia', fmt.dist(r.distancia_m)],
+      ['Dentro del edificio', `${fmt.time(r.dentro)} · ${r.pct_dentro}%`], ['En la nave', `${fmt.time(r.nave)} · ${r.pct_nave}%`], ['Fuera', `${fmt.time(r.fuera)} · ${r.pct_fuera}%`],
+      ['Luna favorita', r.luna_favorita], ['Muerte más habitual', r.muerte_habitual], ['Mejor ronda', fmt.money(r.mejor_ronda) + (r.mejor_luna ? ` en ${r.mejor_luna}` : '')],
+    ];
+    for (const [k, v] of items) { const d = el('div'); d.append(el('div', 'k', k), el('div', 'v', v)); grid.append(d); }
+    box.append(grid);
+  }
+
+  function render() {
+    const sc = document.getElementById('sel-campana');
+    const lista = campanas();
+    const opts = [new Option(lista.length ? `Actual · ${lista[0].campana}` : 'Actual', 'actual'), ...lista.map((c) => new Option(`${c.campana} · ${c.rondas} ronda${c.rondas === 1 ? '' : 's'}`, c.campana))];
+    if (lista.length > 1) opts.push(new Option('Todas juntas', 'todas'));
+    sc.replaceChildren(...opts);
+    sc.value = [...sc.options].some((o) => o.value === state.campana) ? state.campana : 'actual';
+
+    const rows = seleccion();
+    const tot = totales(rows);
+    const jugadores = Array.from(new Set(rows.map((r) => r.jugador))).sort(d3.ascending);
+    const color = (j) => COLORS[jugadores.indexOf(j) % COLORS.length];
+    drawCuota(rows); drawPodio(tot); drawTabla(tot); drawRondas(rows, jugadores, color); drawCausas(rows, jugadores, color); drawDesglose(rows); drawFicha(tot);
+  }
+
+  document.getElementById('sel-campana').addEventListener('change', (e) => { state.campana = e.target.value; render(); });
+  document.getElementById('sel-desglose').addEventListener('change', (e) => { state.desglose = e.target.value; render(); });
+  document.getElementById('sel-jugador').addEventListener('change', (e) => { state.jugador = e.target.value; render(); });
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 200); });
+
+  fetch('data/estadisticas.json?t=' + Date.now(), { cache: 'no-store' })
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((d) => {
+      ALL = Array.isArray(d) ? d : (d.rows || []);
+      const at = d.generado || null;
+      document.getElementById('actualizado').textContent = at ? `Actualizado: ${new Date(at).toLocaleString('es-ES')}` : '';
+      document.getElementById('estado').textContent = `· ${new Set(ALL.map((r) => r.jugador)).size} empleados en nómina`;
+      render();
+    })
+    .catch(() => { document.getElementById('estado').textContent = '· sin conexión con la nave'; render(); });
+})();
+</script>
+</body>
+</html>

@@ -137,12 +137,19 @@
   <section>
     <h2>Podio</h2>
     <div class="podium" id="podio"></div>
+    <p class="muted" id="podio-nota"></p>
   </section>
 
   <section>
-    <h2>Empleados</h2>
+    <div class="row2">
+      <h2>Empleados</h2>
+      <select id="sel-modo">
+        <option value="media">Media por ronda</option>
+        <option value="total">Totales</option>
+      </select>
+    </div>
     <div class="panel tw"><table id="tabla"></table></div>
-    <p class="muted">Pulsa una columna para ordenar, o un nombre para ver su ficha.</p>
+    <p class="muted">Pulsa una columna para ordenar, o un nombre para ver su ficha. Las medias son por ronda en lunas (las visitas a la Compañía no cuentan).</p>
   </section>
 
   <section>
@@ -215,10 +222,11 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const empty = (msg) => { const d = el('div', 'empty'); d.append(el('span', 'vt', 'SIN SEÑAL'), el('span', null, msg)); return d; };
   const n = (v) => +v || 0;
+  const esCompania = (r) => /gordion|company/i.test(String(r.luna || ''));
   const causasDe = (r) => String(r.causas || '').split(',').map((s) => s.trim()).filter(Boolean);
 
   let ALL = [];
-  const state = { campana: 'actual', sort: { key: 'chatarra_valor', dir: -1 }, desglose: 'luna', jugador: null };
+  const state = { campana: 'actual', modo: 'media', sort: { key: 'a_chatarra', dir: -1 }, desglose: 'luna', jugador: null };
 
   // ---------- campañas ----------
   function campanas() {
@@ -261,6 +269,20 @@
       t.muerte_habitual = causas.length ? d3.greatest(causas, (d) => d[1])[0] : 'Nunca ha muerto';
       t.mejor_luna = mejor && n(mejor.chatarra_valor) > 0 ? fmt.luna(mejor.luna) : '';
       t.por_ronda = t.rondas ? t.chatarra_valor / t.rondas : 0;
+      // Medias: solo rondas en lunas de verdad (en la Compañía no se recoge chatarra)
+      const rl = rs.filter((r) => !esCompania(r));
+      const nr = rl.length;
+      t.rondas_luna = nr;
+      const avg = (f) => (nr ? d3.sum(rl, (r) => n(r[f])) / nr : 0);
+      t.a_chatarra = avg('chatarra_valor'); t.a_objetos = avg('chatarra_objetos');
+      t.a_sdentro = avg('chatarra_dentro_valor'); t.a_sfuera = avg('chatarra_fuera_valor');
+      t.a_muertes = avg('muertes'); t.a_bajas = avg('bajas');
+      t.a_dhecho = avg('dano_hecho'); t.a_drecib = avg('dano_recibido');
+      t.a_dist = avg('distancia_m');
+      t.a_dentro = avg('segundos_dentro'); t.a_nave = avg('segundos_nave'); t.a_fuera = avg('segundos_fuera');
+      t.a_supervivencia = nr ? Math.round((100 * rl.filter((r) => n(r.muertes) === 0).length) / nr) : 0;
+      t.a_c_apuesta = t.c_apuestas ? t.c_apostado / t.c_apuestas : 0;      // apostado por apuesta
+      t.a_c_neto = t.c_apuestas ? t.c_neto / t.c_apuestas : 0;             // neto por apuesta
       return t;
     });
   }
@@ -286,37 +308,68 @@
 
   function drawPodio(tot) {
     const box = document.getElementById('podio'); box.replaceChildren();
+    // Para que nadie gane con una sola ronda: cuenta quien haya jugado al menos la mitad de rondas que el que más
+    const maxR = d3.max(tot, (t) => t.rondas_luna) || 0;
+    const minR = Math.max(1, Math.ceil(maxR / 2));
+    const elig = tot.filter((t) => t.rondas_luna >= minR);
+    const dec = (v) => d3.format('.1f')(v);
     const cats = [
-      ['Más chatarra', 'chatarra_valor', fmt.money, '$', 'good'],
-      ['Más muertes', 'muertes', fmt.int, '☠', 'bad'],
-      ['Más bajas', 'bajas', fmt.int, '⚔', ''],
-      ['Más distancia', 'distancia_m', fmt.dist, '≫', ''],
-      ['Más tiempo dentro', 'dentro', fmt.time, '▣', ''],
-      ['Más suerte en el casino', 'c_neto', (v) => '+' + fmt.money(v), '♣', 'good'],
+      ['Más chatarra por ronda', 'a_chatarra', fmt.money, '$', 'good'],
+      ['Más muertes por ronda', 'a_muertes', dec, '☠', 'bad'],
+      ['Más bajas por ronda', 'a_bajas', dec, '⚔', ''],
+      ['Más metros por ronda', 'a_dist', fmt.dist, '≫', ''],
+      ['Más tiempo dentro por ronda', 'a_dentro', fmt.time, '▣', ''],
+      ['Más veces vivo', 'a_supervivencia', (v) => v + '%', '♥', 'good'],
     ];
     for (const [k, key, f, ico, cls] of cats) {
-      const best = d3.greatest(tot, (t) => t[key]);
+      const best = d3.greatest(elig, (t) => t[key]);
+      const ok = best && best[key] > 0;
       const c = el('div', 'card ' + cls);
-      c.append(el('div', 'ico', ico), el('div', 'k', k), el('div', 'v', best && best[key] > 0 ? f(best[key]) : '—'), el('div', 'n', best && best[key] > 0 ? best.jugador : 'Nadie todavía'));
+      c.append(el('div', 'ico', ico), el('div', 'k', k), el('div', 'v', ok ? f(best[key]) : '—'), el('div', 'n', ok ? best.jugador : 'Nadie todavía'));
       box.append(c);
     }
-    const worst = d3.least(tot.filter((t) => t.c_apuestas > 0), (t) => t.c_neto);
-    const c = el('div', 'card bad');
-    c.append(el('div', 'ico', '♠'), el('div', 'k', 'La casa se lo agradece'), el('div', 'v', worst && worst.c_neto < 0 ? '−' + fmt.money(-worst.c_neto) : '—'), el('div', 'n', worst && worst.c_neto < 0 ? worst.jugador : 'Nadie todavía'));
-    box.append(c);
+    const jug = tot.filter((t) => t.c_apuestas > 0);
+    const lucky = d3.greatest(jug, (t) => t.c_neto), worst = d3.least(jug, (t) => t.c_neto);
+    for (const [k, t, good, ico] of [['Más suerte en el casino', lucky, true, '♣'], ['La casa se lo agradece', worst, false, '♠']]) {
+      const ok = t && (good ? t.c_neto > 0 : t.c_neto < 0);
+      const c = el('div', 'card ' + (good ? 'good' : 'bad'));
+      c.append(el('div', 'ico', ico), el('div', 'k', k), el('div', 'v', ok ? (good ? '+' : '−') + fmt.money(Math.abs(t.c_neto)) : '—'),
+        el('div', 'n', ok ? `${t.jugador} · ${good ? '+' : '−'}${fmt.money(Math.abs(t.a_c_neto))}/apuesta` : 'Nadie todavía'));
+      box.append(c);
+    }
+    document.getElementById('podio-nota').textContent = maxR > 1 ? `Medias por ronda en lunas (sin la Compañía). Cuenta quien haya jugado al menos ${minR} ronda${minR === 1 ? '' : 's'}.` : '';
   }
 
   function drawTabla(tot) {
     const t = document.getElementById('tabla'); t.replaceChildren();
     if (!tot.length) { const tr = el('tr'); const td = el('td'); td.colSpan = 18; td.append(empty('Todavía no hay rondas en esta campaña.')); tr.append(td); t.append(tr); return; }
-    const cols = [
+    const dec = (v) => d3.format('.2f')(v);
+    const media = state.modo === 'media';
+    const cols = media ? [
+      ['jugador', 'Empleado', (r) => r.jugador],
+      ['rondas_luna', 'Rondas', (r) => fmt.int(r.rondas_luna)],
+      ['a_chatarra', 'Chatarra', (r) => fmt.money(r.a_chatarra)],
+      ['a_objetos', 'Objetos', (r) => d3.format('.1f')(r.a_objetos)],
+      ['a_sdentro', 'Chat. interior', (r) => fmt.money(r.a_sdentro)],
+      ['a_sfuera', 'Chat. exterior', (r) => fmt.money(r.a_sfuera)],
+      ['a_muertes', 'Muertes', (r) => dec(r.a_muertes)],
+      ['a_supervivencia', 'Sobrevive', (r) => r.a_supervivencia + '%'],
+      ['a_bajas', 'Bajas', (r) => dec(r.a_bajas)],
+      ['a_dhecho', 'Daño hecho', (r) => d3.format('.1f')(r.a_dhecho)],
+      ['a_drecib', 'Daño recib.', (r) => d3.format('.1f')(r.a_drecib)],
+      ['a_dist', 'Distancia', (r) => fmt.dist(r.a_dist)],
+      ['a_dentro', 'Dentro', (r) => fmt.time(r.a_dentro)],
+      ['a_nave', 'Nave', (r) => fmt.time(r.a_nave)],
+      ['a_fuera', 'Fuera', (r) => fmt.time(r.a_fuera)],
+      ['_split', 'Reparto', null],
+      ['mejor_ronda', 'Récord ronda', (r) => fmt.money(r.mejor_ronda)],
+    ] : [
       ['jugador', 'Empleado', (r) => r.jugador],
       ['rondas', 'Rondas', (r) => fmt.int(r.rondas)],
       ['chatarra_valor', 'Chatarra', (r) => fmt.money(r.chatarra_valor)],
-      ['por_ronda', '$/ronda', (r) => fmt.money(r.por_ronda)],
       ['chatarra_objetos', 'Objetos', (r) => fmt.int(r.chatarra_objetos)],
-      ['scrap_dentro', 'Chatarra interior', (r) => `${fmt.money(r.scrap_dentro)} · ${fmt.int(r.obj_dentro)}`],
-      ['scrap_fuera', 'Chatarra exterior', (r) => `${fmt.money(r.scrap_fuera)} · ${fmt.int(r.obj_fuera)}`],
+      ['scrap_dentro', 'Chat. interior', (r) => `${fmt.money(r.scrap_dentro)} · ${fmt.int(r.obj_dentro)}`],
+      ['scrap_fuera', 'Chat. exterior', (r) => `${fmt.money(r.scrap_fuera)} · ${fmt.int(r.obj_fuera)}`],
       ['muertes', 'Muertes', (r) => fmt.int(r.muertes)],
       ['bajas', 'Bajas', (r) => fmt.int(r.bajas)],
       ['dano_hecho', 'Daño hecho', (r) => fmt.int(r.dano_hecho)],
@@ -328,6 +381,7 @@
       ['_split', 'Reparto', null],
       ['mejor_ronda', 'Récord ronda', (r) => fmt.money(r.mejor_ronda)],
     ];
+    if (!cols.some((c) => c[0] === state.sort.key)) state.sort = { key: media ? 'a_chatarra' : 'chatarra_valor', dir: -1 };
     const thead = el('thead'), hr = el('tr');
     for (const [key, label] of cols) {
       const th = el('th', null, label);
@@ -346,9 +400,9 @@
       for (const [k, , f] of cols) {
         const td = el('td');
         if (k === '_split') {
-          const s = el('div', 'split'); s.title = ZONAS.map(([z, l]) => `${l} ${r['pct_' + z]}%`).join(' · ');
-          for (const [z, , c] of ZONAS) { const i = el('i'); i.style.width = r['pct_' + z] + '%'; i.style.background = c; s.append(i); }
-          td.append(s);
+          const sp = el('div', 'split'); sp.title = ZONAS.map(([z, l]) => `${l} ${r['pct_' + z]}%`).join(' · ');
+          for (const [z, , c] of ZONAS) { const i = el('i'); i.style.width = r['pct_' + z] + '%'; i.style.background = c; sp.append(i); }
+          td.append(sp);
         } else td.textContent = f(r);
         if (k === 'jugador') { td.className = 'name'; td.addEventListener('click', () => { state.jugador = r.jugador; render(); document.getElementById('sec-ficha').scrollIntoView({ behavior: 'smooth' }); }); }
         tr.append(td);
@@ -361,16 +415,16 @@
   function drawCasino(tot) {
     const t = document.getElementById('casino'); t.replaceChildren();
     const rows = tot.filter((r) => r.c_apuestas > 0).sort((a, b) => b.c_neto - a.c_neto);
-    if (!rows.length) { const tr = el('tr'); const td = el('td'); td.colSpan = 11; td.append(empty('Nadie ha pisado el casino todavía.')); tr.append(td); t.append(tr); return; }
+    if (!rows.length) { const tr = el('tr'); const td = el('td'); td.colSpan = 13; td.append(empty('Nadie ha pisado el casino todavía.')); tr.append(td); t.append(tr); return; }
     const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt.money(Math.abs(v));
-    const cols = [['Empleado'], ['Apuestas'], ['Apostado'], ['Recuperado'], ['Neto'], ['Mejor jugada'], ['Peor jugada'], ...CASINO.map((g) => [g[1]])];
+    const cols = [['Empleado'], ['Apuestas'], ['Apostado'], ['Recuperado'], ['Neto'], ['Apuesta media'], ['Neto por apuesta'], ['Mejor jugada'], ['Peor jugada'], ...CASINO.map((g) => [g[1]])];
     const head = el('thead'), hr = el('tr');
     for (const [h] of cols) { const th = el('th', null, h); th.style.cursor = 'default'; hr.append(th); }
     head.append(hr);
     const tb = el('tbody');
     for (const r of rows) {
       const tr = el('tr');
-      const cells = [[r.jugador, null], [fmt.int(r.c_apuestas)], [fmt.money(r.c_apostado)], [fmt.money(r.c_recuperado)], [signed(r.c_neto), r.c_neto], [signed(r.c_mejor), r.c_mejor], [signed(r.c_peor), r.c_peor],
+      const cells = [[r.jugador, null], [fmt.int(r.c_apuestas)], [fmt.money(r.c_apostado)], [fmt.money(r.c_recuperado)], [signed(r.c_neto), r.c_neto], [fmt.money(r.a_c_apuesta)], [signed(Math.round(r.a_c_neto)), r.a_c_neto], [signed(r.c_mejor), r.c_mejor], [signed(r.c_peor), r.c_peor],
         ...CASINO.map((g) => [r['c_n_' + g[0]] ? `${signed(r['c_' + g[0]])} (${r['c_n_' + g[0]]})` : '—', r['c_n_' + g[0]] ? r['c_' + g[0]] : null])];
       cells.forEach(([txt, val], i) => {
         const td = el('td', i === 0 ? 'name' : null, txt);
@@ -391,6 +445,7 @@
 
   function drawRondas(rows, jugadores, color) {
     const box = document.getElementById('g-rondas'); box.replaceChildren();
+    rows = rows.filter((r) => !esCompania(r)); // en la Compañía no se recoge chatarra
     const rondas = Array.from(new Map(rows.slice().sort((a, b) => d3.ascending(String(a.inicio || a.partida), String(b.inicio || b.partida)) || (n(a.ronda) - n(b.ronda)))
       .map((r) => [r.ronda_id, { id: r.ronda_id, partida: r.partida, luna: fmt.luna(r.luna), cuota: r.cuota_num }])).values());
     if (!rondas.length) { box.append(empty('Aún no hay rondas registradas.')); return; }
@@ -462,7 +517,7 @@
 
   function drawDesglose(rows) {
     const t = document.getElementById('desglose'); t.replaceChildren();
-    if (!rows.length) { const tr = el('tr'); const td = el('td'); td.colSpan = 8; td.append(empty('Nada que desglosar todavía.')); tr.append(td); t.append(tr); return; }
+    if (!rows.length) { const tr = el('tr'); const td = el('td'); td.colSpan = 9; td.append(empty('Nada que desglosar todavía.')); tr.append(td); t.append(tr); return; }
     const dim = state.desglose;
     const keyOf = {
       luna: (r) => fmt.luna(r.luna),
@@ -479,18 +534,19 @@
       return {
         grupo, orden: dim === 'luna' ? -d3.sum(rs, (r) => n(r.chatarra_valor)) : d3.min(rs, (r) => String(r.inicio || r.partida) + String(r.ronda).padStart(4, '0')),
         rondas: new Set(rs.map((r) => r.ronda_id)).size, chatarra: d3.sum(rs, (r) => n(r.chatarra_valor)),
+        media: d3.sum(rs, (r) => n(r.chatarra_valor)) / Math.max(1, new Set(rs.map((r) => r.ronda_id)).size),
         muertes: d3.sum(rs, (r) => n(r.muertes)), bajas: d3.sum(rs, (r) => n(r.bajas)),
         mvp: best && best[1] > 0 ? `${best[0]} (${fmt.money(best[1])})` : '—', nota: nota || '—',
       };
     });
     grupos.sort((a, b) => (dim === 'luna' ? a.orden - b.orden : d3.descending(a.orden, b.orden)));
     const head = el('thead'), hr = el('tr');
-    for (const h of [{ luna: 'Luna', cuota: 'Cuota', sesion: 'Sesión', ronda: 'Ronda' }[dim], 'Rondas', 'Chatarra', 'Muertes', 'Bajas', 'Más chatarra', 'Nota']) { const th = el('th', null, h); th.style.cursor = 'default'; hr.append(th); }
+    for (const h of [{ luna: 'Luna', cuota: 'Cuota', sesion: 'Sesión', ronda: 'Ronda' }[dim], 'Rondas', 'Chatarra', '$/ronda (grupo)', 'Muertes', 'Bajas', 'Más chatarra', 'Nota']) { const th = el('th', null, h); th.style.cursor = 'default'; hr.append(th); }
     head.append(hr);
     const tb = el('tbody');
     for (const g of grupos) {
       const tr = el('tr');
-      for (const v of [g.grupo, fmt.int(g.rondas), fmt.money(g.chatarra), fmt.int(g.muertes), fmt.int(g.bajas), g.mvp, g.nota]) tr.append(el('td', null, v));
+      for (const v of [g.grupo, fmt.int(g.rondas), fmt.money(g.chatarra), fmt.money(g.media), fmt.int(g.muertes), fmt.int(g.bajas), g.mvp, g.nota]) tr.append(el('td', null, v));
       if (g.nota.includes('DESPEDIDOS')) tr.lastChild.style.color = 'var(--red)';
       tb.append(tr);
     }
@@ -507,12 +563,23 @@
     const r = tot.find((t) => t.jugador === state.jugador);
     if (!r) { box.append(empty('Todavía no hay empleados registrados.')); return; }
     const grid = el('div', 'ficha');
+    const d1 = d3.format('.1f'), d2 = d3.format('.2f');
     const items = [
-      ['Rondas', fmt.int(r.rondas)], ['Chatarra metida', fmt.money(r.chatarra_valor)], ['Media por ronda', fmt.money(r.por_ronda)],
-      ['Cogida en el interior', `${fmt.money(r.scrap_dentro)} · ${fmt.int(r.obj_dentro)} obj.`], ['Cogida en el exterior', `${fmt.money(r.scrap_fuera)} · ${fmt.int(r.obj_fuera)} obj.`],
-      ['Muertes', fmt.int(r.muertes)], ['Bajas', fmt.int(r.bajas)], ['Distancia', fmt.dist(r.distancia_m)],
-      ['Dentro del edificio', `${fmt.time(r.dentro)} · ${r.pct_dentro}%`], ['En la nave', `${fmt.time(r.nave)} · ${r.pct_nave}%`], ['Fuera', `${fmt.time(r.fuera)} · ${r.pct_fuera}%`],
-      ['Casino', r.c_apuestas ? `${r.c_neto >= 0 ? '+' : '−'}${fmt.money(Math.abs(r.c_neto))} en ${r.c_apuestas} apuestas` : 'No ha apostado'],
+      ['Rondas', `${fmt.int(r.rondas)} (${fmt.int(r.rondas_luna)} en lunas)`],
+      ['Chatarra · media', `${fmt.money(r.chatarra_valor)} · ${fmt.money(r.a_chatarra)}/ronda`],
+      ['Objetos · media', `${fmt.int(r.chatarra_objetos)} · ${d1(r.a_objetos)}/ronda`],
+      ['Interior · media', `${fmt.money(r.scrap_dentro)} · ${fmt.money(r.a_sdentro)}/ronda`],
+      ['Exterior · media', `${fmt.money(r.scrap_fuera)} · ${fmt.money(r.a_sfuera)}/ronda`],
+      ['Muertes · media', `${fmt.int(r.muertes)} · ${d2(r.a_muertes)}/ronda`],
+      ['Sobrevive', `${r.a_supervivencia}% de las rondas`],
+      ['Bajas · media', `${fmt.int(r.bajas)} · ${d2(r.a_bajas)}/ronda`],
+      ['Daño hecho · media', `${fmt.int(r.dano_hecho)} · ${d1(r.a_dhecho)}/ronda`],
+      ['Daño recibido · media', `${fmt.int(r.dano_recibido)} · ${d1(r.a_drecib)}/ronda`],
+      ['Distancia · media', `${fmt.dist(r.distancia_m)} · ${fmt.dist(r.a_dist)}/ronda`],
+      ['Dentro del edificio', `${fmt.time(r.a_dentro)}/ronda · ${r.pct_dentro}%`],
+      ['En la nave', `${fmt.time(r.a_nave)}/ronda · ${r.pct_nave}%`],
+      ['Fuera', `${fmt.time(r.a_fuera)}/ronda · ${r.pct_fuera}%`],
+      ['Casino', r.c_apuestas ? `${r.c_neto >= 0 ? '+' : '−'}${fmt.money(Math.abs(r.c_neto))} en ${r.c_apuestas} apuestas · ${r.a_c_neto >= 0 ? '+' : '−'}${fmt.money(Math.abs(r.a_c_neto))}/apuesta` : 'No ha apostado'],
       ['Luna favorita', r.luna_favorita], ['Muerte más habitual', r.muerte_habitual], ['Mejor ronda', fmt.money(r.mejor_ronda) + (r.mejor_luna ? ` en ${r.mejor_luna}` : '')],
     ];
     for (const [k, v] of items) { const d = el('div'); d.append(el('div', 'k', k), el('div', 'v', v)); grid.append(d); }
@@ -522,9 +589,12 @@
   function render() {
     const sc = document.getElementById('sel-campana');
     const lista = campanas();
-    const opts = [new Option(lista.length ? `Actual · ${lista[0].campana}` : 'Actual', 'actual'), ...lista.map((c) => new Option(`${c.campana} · ${c.rondas} ronda${c.rondas === 1 ? '' : 's'}`, c.campana))];
+    // Una opción por campaña (la más reciente marcada como actual) y "Todas juntas" si hay más de una
+    const opts = lista.map((c, i) => new Option(`${c.campana}${i === 0 ? ' (actual)' : ''} · ${c.rondas} ronda${c.rondas === 1 ? '' : 's'}`, i === 0 ? 'actual' : c.campana));
+    if (!opts.length) opts.push(new Option('Sin partidas', 'actual'));
     if (lista.length > 1) opts.push(new Option('Todas juntas', 'todas'));
     sc.replaceChildren(...opts);
+    if (lista.length && state.campana === lista[0].campana) state.campana = 'actual';
     sc.value = [...sc.options].some((o) => o.value === state.campana) ? state.campana : 'actual';
 
     const rows = seleccion();
@@ -535,6 +605,7 @@
   }
 
   document.getElementById('sel-campana').addEventListener('change', (e) => { state.campana = e.target.value; render(); });
+  document.getElementById('sel-modo').addEventListener('change', (e) => { state.modo = e.target.value; render(); });
   document.getElementById('sel-desglose').addEventListener('change', (e) => { state.desglose = e.target.value; render(); });
   document.getElementById('sel-jugador').addEventListener('change', (e) => { state.jugador = e.target.value; render(); });
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 200); });

@@ -139,7 +139,13 @@
   <div class="quota" id="cuota"></div>
 
   <section>
-    <h2>Podio</h2>
+    <div class="row2">
+      <h2>Podio</h2>
+      <select id="sel-podio">
+        <option value="media">Media por ronda</option>
+        <option value="total">Totales</option>
+      </select>
+    </div>
     <div class="podium" id="podio"></div>
     <p class="muted" id="podio-nota"></p>
   </section>
@@ -230,7 +236,7 @@
   const causasDe = (r) => String(r.causas || '').split(',').map((s) => s.trim()).filter(Boolean);
 
   let ALL = [];
-  const state = { campana: 'actual', modo: 'media', sort: { key: 'a_chatarra', dir: -1 }, desglose: 'luna', jugador: null };
+  const state = { campana: 'actual', podio: 'media', modo: 'media', sort: { key: 'a_chatarra', dir: -1 }, desglose: 'luna', jugador: null };
 
   // ---------- campañas ----------
   function campanas() {
@@ -313,17 +319,26 @@
   function drawPodio(tot, totC) {
     const box = document.getElementById('podio'); box.replaceChildren();
     // Para que nadie gane con una sola ronda: cuenta quien haya jugado al menos la mitad de rondas que el que más
+    const media = state.podio === 'media';
+    // En medias, para que nadie gane con una sola ronda: cuenta quien haya jugado al menos la mitad de rondas que el que más
     const maxR = d3.max(tot, (t) => t.rondas_luna) || 0;
-    const minR = Math.max(1, Math.ceil(maxR / 2));
+    const minR = media ? Math.max(1, Math.ceil(maxR / 2)) : 1;
     const elig = tot.filter((t) => t.rondas_luna >= minR);
     const dec = (v) => d3.format('.1f')(v);
-    const cats = [
+    const cats = media ? [
       ['Más chatarra por ronda', 'a_chatarra', fmt.money, '$', 'good'],
       ['Más muertes por ronda', 'a_muertes', dec, '☠', 'bad'],
       ['Más bajas por ronda', 'a_bajas', dec, '⚔', ''],
       ['Más metros por ronda', 'a_dist', fmt.dist, '≫', ''],
       ['Más tiempo dentro por ronda', 'a_dentro', fmt.time, '▣', ''],
       ['Más veces vivo', 'a_supervivencia', (v) => v + '%', '♥', 'good'],
+    ] : [
+      ['Más chatarra', 'chatarra_valor', fmt.money, '$', 'good'],
+      ['Más muertes', 'muertes', fmt.int, '☠', 'bad'],
+      ['Más bajas', 'bajas', fmt.int, '⚔', ''],
+      ['Más distancia', 'distancia_m', fmt.dist, '≫', ''],
+      ['Más tiempo dentro', 'dentro', fmt.time, '▣', ''],
+      ['Más rondas jugadas', 'rondas_luna', fmt.int, '#', 'good'],
     ];
     for (const [k, key, f, ico, cls] of cats) {
       const best = d3.greatest(elig, (t) => t[key]);
@@ -341,7 +356,9 @@
         el('div', 'n', ok ? `${t.jugador} · ${good ? '+' : '−'}${fmt.money(Math.abs(t.a_c_neto))}/apuesta` : 'Nadie todavía'));
       box.append(c);
     }
-    document.getElementById('podio-nota').textContent = maxR > 1 ? `Medias por ronda en lunas (Gordion solo cuenta para el casino). Cuenta quien haya jugado al menos ${minR} ronda${minR === 1 ? '' : 's'}.` : '';
+    document.getElementById('podio-nota').textContent = media
+      ? (maxR > 1 ? `Medias por ronda en lunas (Gordion solo cuenta para el casino). Cuenta quien haya jugado al menos ${minR} ronda${minR === 1 ? '' : 's'}.` : '')
+      : 'Totales de las rondas en lunas (Gordion solo cuenta para el casino).';
   }
 
   function drawTabla(tot) {
@@ -626,6 +643,7 @@
   }
 
   document.getElementById('sel-campana').addEventListener('change', (e) => { state.campana = e.target.value; render(); });
+  document.getElementById('sel-podio').addEventListener('change', (e) => { state.podio = e.target.value; render(); });
   document.getElementById('sel-modo').addEventListener('change', (e) => { state.modo = e.target.value; render(); });
   document.getElementById('sel-desglose').addEventListener('change', (e) => { state.desglose = e.target.value; render(); });
   document.getElementById('sel-jugador').addEventListener('change', (e) => { state.jugador = e.target.value; render(); });

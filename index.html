@@ -105,10 +105,14 @@
   .tip b { color: var(--amber); }
   .empty { color: var(--muted); padding: 22px 0; text-align: center; }
   .empty .vt { font-size: 28px; color: var(--orange); display: block; }
-  .ficha { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
-  .ficha > div { border-left: 2px solid var(--orange-dim); padding: 4px 10px; }
+  .ficha { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 12px; }
+  @media (max-width: 600px) { .ficha { grid-template-columns: 1fr 1fr; } .ficha .v { font-size: 24px; } .ficha .v.txt { font-size: 20px; } .ficha .k { font-size: 10px; } }
+  .ficha > div { border-left: 2px solid var(--orange-dim); padding: 4px 10px; min-width: 0; }
   .ficha .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
-  .ficha .v { font-family: "VT323"; font-size: 28px; color: var(--amber); line-height: 1.1; overflow-wrap: anywhere; }
+  .ficha .v { font-family: "VT323", ui-monospace, monospace; font-size: 30px; color: var(--amber); line-height: 1.05; white-space: nowrap; }
+  .ficha .v.txt { font-size: 24px; white-space: normal; overflow-wrap: break-word; }
+  .ficha .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .ficha .v.good { color: var(--green); } .ficha .v.bad { color: var(--red); }
   .muted { color: var(--muted); font-size: 12px; }
   footer { margin-top: 40px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
   details summary { cursor: pointer; color: var(--amber); }
@@ -564,25 +568,36 @@
     if (!r) { box.append(empty('Todavía no hay empleados registrados.')); return; }
     const grid = el('div', 'ficha');
     const d1 = d3.format('.1f'), d2 = d3.format('.2f');
+    const per = ' por ronda';
+    const sg = (v) => (v >= 0 ? '+' : '−') + fmt.money(Math.abs(v));
+    // [etiqueta, valor grande (la media), detalle pequeño (el total), clase]
     const items = [
-      ['Rondas en lunas', fmt.int(r.rondas_luna)],
-      ['Chatarra · media', `${fmt.money(r.chatarra_valor)} · ${fmt.money(r.a_chatarra)}/ronda`],
-      ['Objetos · media', `${fmt.int(r.chatarra_objetos)} · ${d1(r.a_objetos)}/ronda`],
-      ['Interior · media', `${fmt.money(r.scrap_dentro)} · ${fmt.money(r.a_sdentro)}/ronda`],
-      ['Exterior · media', `${fmt.money(r.scrap_fuera)} · ${fmt.money(r.a_sfuera)}/ronda`],
-      ['Muertes · media', `${fmt.int(r.muertes)} · ${d2(r.a_muertes)}/ronda`],
-      ['Sobrevive', `${r.a_supervivencia}% de las rondas`],
-      ['Bajas · media', `${fmt.int(r.bajas)} · ${d2(r.a_bajas)}/ronda`],
-      ['Daño hecho · media', `${fmt.int(r.dano_hecho)} · ${d1(r.a_dhecho)}/ronda`],
-      ['Daño recibido · media', `${fmt.int(r.dano_recibido)} · ${d1(r.a_drecib)}/ronda`],
-      ['Distancia · media', `${fmt.dist(r.distancia_m)} · ${fmt.dist(r.a_dist)}/ronda`],
-      ['Dentro del edificio', `${fmt.time(r.a_dentro)}/ronda · ${r.pct_dentro}%`],
-      ['En la nave', `${fmt.time(r.a_nave)}/ronda · ${r.pct_nave}%`],
-      ['Fuera', `${fmt.time(r.a_fuera)}/ronda · ${r.pct_fuera}%`],
-      ['Casino', r.c_apuestas ? `${r.c_neto >= 0 ? '+' : '−'}${fmt.money(Math.abs(r.c_neto))} en ${r.c_apuestas} apuestas · ${r.a_c_neto >= 0 ? '+' : '−'}${fmt.money(Math.abs(r.a_c_neto))}/apuesta` : 'No ha apostado'],
-      ['Luna favorita', r.luna_favorita], ['Muerte más habitual', r.muerte_habitual], ['Mejor ronda', fmt.money(r.mejor_ronda) + (r.mejor_luna ? ` en ${r.mejor_luna}` : '')],
+      ['Rondas en lunas', fmt.int(r.rondas_luna), ''],
+      ['Chatarra', fmt.money(r.a_chatarra), `${fmt.money(r.chatarra_valor)} en total`],
+      ['Objetos', d1(r.a_objetos), `${fmt.int(r.chatarra_objetos)} en total`],
+      ['Chatarra interior', fmt.money(r.a_sdentro), `${fmt.money(r.scrap_dentro)} · ${fmt.int(r.obj_dentro)} obj. en total`],
+      ['Chatarra exterior', fmt.money(r.a_sfuera), `${fmt.money(r.scrap_fuera)} · ${fmt.int(r.obj_fuera)} obj. en total`],
+      ['Muertes', d2(r.a_muertes), `${fmt.int(r.muertes)} en total`],
+      ['Sobrevive', r.a_supervivencia + '%', 'de las rondas'],
+      ['Bajas', d2(r.a_bajas), `${fmt.int(r.bajas)} en total`],
+      ['Daño hecho', d1(r.a_dhecho), `${fmt.int(r.dano_hecho)} en total`],
+      ['Daño recibido', d1(r.a_drecib), `${fmt.int(r.dano_recibido)} en total`],
+      ['Distancia', fmt.dist(r.a_dist), `${fmt.dist(r.distancia_m)} en total`],
+      ['Dentro del edificio', fmt.time(r.a_dentro), `${r.pct_dentro}% del tiempo vivo`],
+      ['En la nave', fmt.time(r.a_nave), `${r.pct_nave}% del tiempo vivo`],
+      ['Fuera', fmt.time(r.a_fuera), `${r.pct_fuera}% del tiempo vivo`],
+      ['Casino', r.c_apuestas ? sg(r.c_neto) : '—', r.c_apuestas ? `${r.c_apuestas} apuestas · ${sg(Math.round(r.a_c_neto))} por apuesta` : 'No ha apostado', r.c_apuestas ? (r.c_neto >= 0 ? 'good' : 'bad') : ''],
+      ['Mejor ronda', fmt.money(r.mejor_ronda), r.mejor_luna ? `en ${r.mejor_luna}` : ''],
+      ['Luna favorita', r.luna_favorita, '', 'txt'],
+      ['Muerte más habitual', r.muerte_habitual, '', 'txt'],
     ];
-    for (const [k, v] of items) { const d = el('div'); d.append(el('div', 'k', k), el('div', 'v', v)); grid.append(d); }
+    const medias = new Set(['Chatarra', 'Objetos', 'Chatarra interior', 'Chatarra exterior', 'Muertes', 'Bajas', 'Daño hecho', 'Daño recibido', 'Distancia', 'Dentro del edificio', 'En la nave', 'Fuera']);
+    for (const [k, v, sub, cls] of items) {
+      const d = el('div');
+      d.append(el('div', 'k', k + (medias.has(k) ? per : '')), el('div', 'v' + (cls ? ' ' + cls : ''), v));
+      if (sub) d.append(el('div', 's', sub));
+      grid.append(d);
+    }
     box.append(grid);
   }
 

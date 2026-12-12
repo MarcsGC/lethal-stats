@@ -17,7 +17,7 @@ if not defined PY (
 %PY% "%RS%\build_stats.py" "%RS%" "data\estadisticas.json" >> actualizar.log 2>&1 || exit /b 1
 
 set GIT_TERMINAL_PROMPT=0
-git add data/estadisticas.json >> actualizar.log 2>&1
+git add -A >> actualizar.log 2>&1
 git diff --cached --quiet && (echo Sin cambios >> actualizar.log & exit /b 0)
 git commit -q -m "Estadisticas actualizadas" >> actualizar.log 2>&1
 git push -q >> actualizar.log 2>&1 && echo Subido >> actualizar.log

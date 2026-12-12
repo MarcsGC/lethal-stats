@@ -145,6 +145,12 @@
     <p class="muted">Pulsa una columna para ordenar, o un nombre para ver su ficha.</p>
   </section>
 
+  <section>
+    <h2>Casino</h2>
+    <div class="panel tw"><table id="casino"></table></div>
+    <p class="muted">Neto = lo que vale lo que sacaste del casino menos lo que apostaste. Lo que se come la casa cuenta como 0.</p>
+  </section>
+
   <section class="grid2">
     <div>
       <h2>Chatarra por ronda</h2>
@@ -180,7 +186,7 @@
   <section>
     <details>
       <summary>Cómo se cuenta cada cosa</summary>
-      <p class="muted">Chatarra: el valor de cada objeto se apunta al primer jugador que lo cogió en la ronda, y solo cuando llega a la nave. Lo que ya estaba en la nave al aterrizar no cuenta.</p>
+      <p class="muted">Chatarra: el valor de cada objeto se apunta al primer jugador que lo cogió en la ronda, y solo cuando llega a la nave. Lo que ya estaba en la nave al aterrizar no cuenta. Interior o exterior depende de dónde estaba ese jugador al cogerlo por primera vez (se cuenta desde RoundStats 1.5).</p>
       <p class="muted">Bajas: un monstruo muerto cuenta para el último jugador que lo golpeó en los 15 segundos anteriores.</p>
       <p class="muted">Distancia: metros andados en horizontal, sin teletransportes. Tiempo: dentro del edificio, en la nave o fuera, solo mientras el jugador está vivo; los porcentajes son sobre ese tiempo.</p>
       <p class="muted">Campaña: una partida desde cero en la ranura de guardado. Empieza otra cuando os despiden o se borra la partida.</p>
@@ -196,6 +202,7 @@
 <script>
 (() => {
   const COLORS = getComputedStyle(document.documentElement).getPropertyValue('--series').split(',').map((s) => s.trim());
+  const CASINO = [['ruleta', 'Ruleta'], ['blackjack', 'Blackjack'], ['tragaperras', 'Tragaperras'], ['rueda', 'La Rueda']];
   const ZONAS = [['dentro', 'Dentro', '#ff6b1a'], ['nave', 'Nave', '#4fc3ff'], ['fuera', 'Fuera', '#6cff8c']];
   const fmt = {
     int: d3.format(',d'),
@@ -232,12 +239,19 @@
       const t = {
         jugador, rondas: rs.length,
         chatarra_valor: d3.sum(rs, (r) => n(r.chatarra_valor)), chatarra_objetos: d3.sum(rs, (r) => n(r.chatarra_objetos)),
+        scrap_dentro: d3.sum(rs, (r) => n(r.chatarra_dentro_valor)), obj_dentro: d3.sum(rs, (r) => n(r.chatarra_dentro_objetos)),
+        scrap_fuera: d3.sum(rs, (r) => n(r.chatarra_fuera_valor)), obj_fuera: d3.sum(rs, (r) => n(r.chatarra_fuera_objetos)),
         muertes: d3.sum(rs, (r) => n(r.muertes)), bajas: d3.sum(rs, (r) => n(r.bajas)),
         dano_hecho: d3.sum(rs, (r) => n(r.dano_hecho)), dano_recibido: d3.sum(rs, (r) => n(r.dano_recibido)),
         distancia_m: d3.sum(rs, (r) => n(r.distancia_m)),
         dentro: d3.sum(rs, (r) => n(r.segundos_dentro)), nave: d3.sum(rs, (r) => n(r.segundos_nave)), fuera: d3.sum(rs, (r) => n(r.segundos_fuera)),
         mejor_ronda: d3.max(rs, (r) => n(r.chatarra_valor)) || 0,
+        c_apuestas: d3.sum(rs, (r) => n(r.casino_apuestas)), c_apostado: d3.sum(rs, (r) => n(r.casino_apostado)),
+        c_recuperado: d3.sum(rs, (r) => n(r.casino_recuperado)),
+        c_mejor: d3.max(rs, (r) => n(r.casino_mejor)) || 0, c_peor: d3.min(rs, (r) => n(r.casino_peor)) || 0,
       };
+      t.c_neto = t.c_recuperado - t.c_apostado;
+      for (const g of CASINO) { t['c_' + g[0]] = d3.sum(rs, (r) => n(r['casino_neto_' + g[0]])); t['c_n_' + g[0]] = d3.sum(rs, (r) => n(r['casino_apuestas_' + g[0]])); }
       const vivo = t.dentro + t.nave + t.fuera;
       for (const [z] of ZONAS) t['pct_' + z] = vivo > 0 ? Math.round((100 * t[z]) / vivo) : 0;
       const lunas = d3.rollups(rs, (v) => v.length, (r) => fmt.luna(r.luna));
@@ -278,6 +292,7 @@
       ['Más bajas', 'bajas', fmt.int, '⚔', ''],
       ['Más distancia', 'distancia_m', fmt.dist, '≫', ''],
       ['Más tiempo dentro', 'dentro', fmt.time, '▣', ''],
+      ['Más suerte en el casino', 'c_neto', (v) => '+' + fmt.money(v), '♣', 'good'],
     ];
     for (const [k, key, f, ico, cls] of cats) {
       const best = d3.greatest(tot, (t) => t[key]);
@@ -285,17 +300,23 @@
       c.append(el('div', 'ico', ico), el('div', 'k', k), el('div', 'v', best && best[key] > 0 ? f(best[key]) : '—'), el('div', 'n', best && best[key] > 0 ? best.jugador : 'Nadie todavía'));
       box.append(c);
     }
+    const worst = d3.least(tot.filter((t) => t.c_apuestas > 0), (t) => t.c_neto);
+    const c = el('div', 'card bad');
+    c.append(el('div', 'ico', '♠'), el('div', 'k', 'La casa se lo agradece'), el('div', 'v', worst && worst.c_neto < 0 ? '−' + fmt.money(-worst.c_neto) : '—'), el('div', 'n', worst && worst.c_neto < 0 ? worst.jugador : 'Nadie todavía'));
+    box.append(c);
   }
 
   function drawTabla(tot) {
     const t = document.getElementById('tabla'); t.replaceChildren();
-    if (!tot.length) { const tr = el('tr'); const td = el('td'); td.colSpan = 12; td.append(empty('Todavía no hay rondas en esta campaña.')); tr.append(td); t.append(tr); return; }
+    if (!tot.length) { const tr = el('tr'); const td = el('td'); td.colSpan = 18; td.append(empty('Todavía no hay rondas en esta campaña.')); tr.append(td); t.append(tr); return; }
     const cols = [
       ['jugador', 'Empleado', (r) => r.jugador],
       ['rondas', 'Rondas', (r) => fmt.int(r.rondas)],
       ['chatarra_valor', 'Chatarra', (r) => fmt.money(r.chatarra_valor)],
       ['por_ronda', '$/ronda', (r) => fmt.money(r.por_ronda)],
       ['chatarra_objetos', 'Objetos', (r) => fmt.int(r.chatarra_objetos)],
+      ['scrap_dentro', 'Chatarra interior', (r) => `${fmt.money(r.scrap_dentro)} · ${fmt.int(r.obj_dentro)}`],
+      ['scrap_fuera', 'Chatarra exterior', (r) => `${fmt.money(r.scrap_fuera)} · ${fmt.int(r.obj_fuera)}`],
       ['muertes', 'Muertes', (r) => fmt.int(r.muertes)],
       ['bajas', 'Bajas', (r) => fmt.int(r.bajas)],
       ['dano_hecho', 'Daño hecho', (r) => fmt.int(r.dano_hecho)],
@@ -335,6 +356,30 @@
       tb.append(tr);
     }
     t.append(thead, tb);
+  }
+
+  function drawCasino(tot) {
+    const t = document.getElementById('casino'); t.replaceChildren();
+    const rows = tot.filter((r) => r.c_apuestas > 0).sort((a, b) => b.c_neto - a.c_neto);
+    if (!rows.length) { const tr = el('tr'); const td = el('td'); td.colSpan = 11; td.append(empty('Nadie ha pisado el casino todavía.')); tr.append(td); t.append(tr); return; }
+    const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt.money(Math.abs(v));
+    const cols = [['Empleado'], ['Apuestas'], ['Apostado'], ['Recuperado'], ['Neto'], ['Mejor jugada'], ['Peor jugada'], ...CASINO.map((g) => [g[1]])];
+    const head = el('thead'), hr = el('tr');
+    for (const [h] of cols) { const th = el('th', null, h); th.style.cursor = 'default'; hr.append(th); }
+    head.append(hr);
+    const tb = el('tbody');
+    for (const r of rows) {
+      const tr = el('tr');
+      const cells = [[r.jugador, null], [fmt.int(r.c_apuestas)], [fmt.money(r.c_apostado)], [fmt.money(r.c_recuperado)], [signed(r.c_neto), r.c_neto], [signed(r.c_mejor), r.c_mejor], [signed(r.c_peor), r.c_peor],
+        ...CASINO.map((g) => [r['c_n_' + g[0]] ? `${signed(r['c_' + g[0]])} (${r['c_n_' + g[0]]})` : '—', r['c_n_' + g[0]] ? r['c_' + g[0]] : null])];
+      cells.forEach(([txt, val], i) => {
+        const td = el('td', i === 0 ? 'name' : null, txt);
+        if (val != null && i > 0) td.style.color = val > 0 ? 'var(--green)' : val < 0 ? 'var(--red)' : '';
+        tr.append(td);
+      });
+      tb.append(tr);
+    }
+    t.append(head, tb);
   }
 
   function tooltip(box) { const tip = el('div', 'tip'); tip.hidden = true; box.append(tip); return tip; }
@@ -464,8 +509,10 @@
     const grid = el('div', 'ficha');
     const items = [
       ['Rondas', fmt.int(r.rondas)], ['Chatarra metida', fmt.money(r.chatarra_valor)], ['Media por ronda', fmt.money(r.por_ronda)],
+      ['Cogida en el interior', `${fmt.money(r.scrap_dentro)} · ${fmt.int(r.obj_dentro)} obj.`], ['Cogida en el exterior', `${fmt.money(r.scrap_fuera)} · ${fmt.int(r.obj_fuera)} obj.`],
       ['Muertes', fmt.int(r.muertes)], ['Bajas', fmt.int(r.bajas)], ['Distancia', fmt.dist(r.distancia_m)],
       ['Dentro del edificio', `${fmt.time(r.dentro)} · ${r.pct_dentro}%`], ['En la nave', `${fmt.time(r.nave)} · ${r.pct_nave}%`], ['Fuera', `${fmt.time(r.fuera)} · ${r.pct_fuera}%`],
+      ['Casino', r.c_apuestas ? `${r.c_neto >= 0 ? '+' : '−'}${fmt.money(Math.abs(r.c_neto))} en ${r.c_apuestas} apuestas` : 'No ha apostado'],
       ['Luna favorita', r.luna_favorita], ['Muerte más habitual', r.muerte_habitual], ['Mejor ronda', fmt.money(r.mejor_ronda) + (r.mejor_luna ? ` en ${r.mejor_luna}` : '')],
     ];
     for (const [k, v] of items) { const d = el('div'); d.append(el('div', 'k', k), el('div', 'v', v)); grid.append(d); }
@@ -484,7 +531,7 @@
     const tot = totales(rows);
     const jugadores = Array.from(new Set(rows.map((r) => r.jugador))).sort(d3.ascending);
     const color = (j) => COLORS[jugadores.indexOf(j) % COLORS.length];
-    drawCuota(rows); drawPodio(tot); drawTabla(tot); drawRondas(rows, jugadores, color); drawCausas(rows, jugadores, color); drawDesglose(rows); drawFicha(tot);
+    drawCuota(rows); drawPodio(tot); drawTabla(tot); drawCasino(tot); drawRondas(rows, jugadores, color); drawCausas(rows, jugadores, color); drawDesglose(rows); drawFicha(tot);
   }
 
   document.getElementById('sel-campana').addEventListener('change', (e) => { state.campana = e.target.value; render(); });

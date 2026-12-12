@@ -149,7 +149,7 @@
       </select>
     </div>
     <div class="panel tw"><table id="tabla"></table></div>
-    <p class="muted">Pulsa una columna para ordenar, o un nombre para ver su ficha. Las medias son por ronda en lunas (las visitas a la Compañía no cuentan).</p>
+    <p class="muted">Pulsa una columna para ordenar, o un nombre para ver su ficha. Todo cuenta solo las rondas en lunas: las visitas a la Compañía (Gordion) solo cuentan para el casino.</p>
   </section>
 
   <section>
@@ -296,17 +296,17 @@
       if (pct != null) { const b = el('div', 'bar'); const i = el('i'); i.style.width = Math.min(100, pct) + '%'; b.append(i); q.append(b); }
       box.append(q);
     };
-    const rondas = new Set(rows.map((r) => r.ronda_id)).size;
-    add('Rondas', fmt.int(rondas));
-    add('Chatarra a la nave', fmt.money(d3.sum(rows, (r) => n(r.chatarra_valor))));
-    add('Muertes', fmt.int(d3.sum(rows, (r) => n(r.muertes))));
+    const rondas = new Set(rows.filter((r) => !esCompania(r)).map((r) => r.ronda_id)).size;
+    add('Rondas en lunas', fmt.int(rondas));
+    add('Chatarra a la nave', fmt.money(d3.sum(rows.filter((r) => !esCompania(r)), (r) => n(r.chatarra_valor))));
+    add('Muertes', fmt.int(d3.sum(rows.filter((r) => !esCompania(r)), (r) => n(r.muertes))));
     if (last && n(last.cuota_num) > 0) {
       add(`Cuota nº ${last.cuota_num}`, `${fmt.money(last.cuota_llevado)} / ${fmt.money(last.cuota_objetivo)}`, n(last.cuota_objetivo) ? (100 * n(last.cuota_llevado)) / n(last.cuota_objetivo) : 0);
       add('Días para la entrega', fmt.int(last.dias_para_fecha));
     }
   }
 
-  function drawPodio(tot) {
+  function drawPodio(tot, totC) {
     const box = document.getElementById('podio'); box.replaceChildren();
     // Para que nadie gane con una sola ronda: cuenta quien haya jugado al menos la mitad de rondas que el que más
     const maxR = d3.max(tot, (t) => t.rondas_luna) || 0;
@@ -328,7 +328,7 @@
       c.append(el('div', 'ico', ico), el('div', 'k', k), el('div', 'v', ok ? f(best[key]) : '—'), el('div', 'n', ok ? best.jugador : 'Nadie todavía'));
       box.append(c);
     }
-    const jug = tot.filter((t) => t.c_apuestas > 0);
+    const jug = totC.filter((t) => t.c_apuestas > 0);
     const lucky = d3.greatest(jug, (t) => t.c_neto), worst = d3.least(jug, (t) => t.c_neto);
     for (const [k, t, good, ico] of [['Más suerte en el casino', lucky, true, '♣'], ['La casa se lo agradece', worst, false, '♠']]) {
       const ok = t && (good ? t.c_neto > 0 : t.c_neto < 0);
@@ -337,7 +337,7 @@
         el('div', 'n', ok ? `${t.jugador} · ${good ? '+' : '−'}${fmt.money(Math.abs(t.a_c_neto))}/apuesta` : 'Nadie todavía'));
       box.append(c);
     }
-    document.getElementById('podio-nota').textContent = maxR > 1 ? `Medias por ronda en lunas (sin la Compañía). Cuenta quien haya jugado al menos ${minR} ronda${minR === 1 ? '' : 's'}.` : '';
+    document.getElementById('podio-nota').textContent = maxR > 1 ? `Medias por ronda en lunas (Gordion solo cuenta para el casino). Cuenta quien haya jugado al menos ${minR} ronda${minR === 1 ? '' : 's'}.` : '';
   }
 
   function drawTabla(tot) {
@@ -565,7 +565,7 @@
     const grid = el('div', 'ficha');
     const d1 = d3.format('.1f'), d2 = d3.format('.2f');
     const items = [
-      ['Rondas', `${fmt.int(r.rondas)} (${fmt.int(r.rondas_luna)} en lunas)`],
+      ['Rondas en lunas', fmt.int(r.rondas_luna)],
       ['Chatarra · media', `${fmt.money(r.chatarra_valor)} · ${fmt.money(r.a_chatarra)}/ronda`],
       ['Objetos · media', `${fmt.int(r.chatarra_objetos)} · ${d1(r.a_objetos)}/ronda`],
       ['Interior · media', `${fmt.money(r.scrap_dentro)} · ${fmt.money(r.a_sdentro)}/ronda`],
@@ -597,11 +597,17 @@
     if (lista.length && state.campana === lista[0].campana) state.campana = 'actual';
     sc.value = [...sc.options].some((o) => o.value === state.campana) ? state.campana : 'actual';
 
-    const rows = seleccion();
+    const todas = seleccion();
+    // Gordion (la Compañía) solo cuenta para el casino: allí no se consigue chatarra
+    const rows = todas.filter((r) => !esCompania(r));
     const tot = totales(rows);
+    // El casino se calcula con todas las rondas y se copia a cada jugador
+    const totC = totales(todas);
+    const casinoKeys = ['c_apuestas', 'c_apostado', 'c_recuperado', 'c_mejor', 'c_peor', 'c_neto', 'a_c_apuesta', 'a_c_neto', ...CASINO.flatMap((g) => ['c_' + g[0], 'c_n_' + g[0]])];
+    for (const t of tot) { const c = totC.find((x) => x.jugador === t.jugador); if (c) for (const k of casinoKeys) t[k] = c[k]; }
     const jugadores = Array.from(new Set(rows.map((r) => r.jugador))).sort(d3.ascending);
     const color = (j) => COLORS[jugadores.indexOf(j) % COLORS.length];
-    drawCuota(rows); drawPodio(tot); drawTabla(tot); drawCasino(tot); drawRondas(rows, jugadores, color); drawCausas(rows, jugadores, color); drawDesglose(rows); drawFicha(tot);
+    drawCuota(todas); drawPodio(tot, totC); drawTabla(tot); drawCasino(totC); drawRondas(rows, jugadores, color); drawCausas(rows, jugadores, color); drawDesglose(rows); drawFicha(tot);
   }
 
   document.getElementById('sel-campana').addEventListener('change', (e) => { state.campana = e.target.value; render(); });

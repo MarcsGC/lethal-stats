@@ -114,6 +114,19 @@
   .ficha .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
   .ficha .v.good { color: var(--green); } .ficha .v.bad { color: var(--red); }
   .muted { color: var(--muted); font-size: 12px; }
+  .lb-row { display: grid; grid-template-columns: 34px minmax(90px, 180px) 1fr 110px; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed #2a2418; }
+  .lb-row:last-child { border-bottom: 0; }
+  .lb-pos { font-family: "VT323", ui-monospace, monospace; font-size: 26px; color: var(--muted); text-align: right; }
+  .lb-row.top1 .lb-pos { color: #ffd23f; } .lb-row.top2 .lb-pos { color: #d9d9d9; } .lb-row.top3 .lb-pos { color: #cd7f32; }
+  .lb-name { color: var(--amber); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .lb-bar { height: 14px; background: #1b1610; position: relative; }
+  .lb-bar > i { position: absolute; inset: 0 auto 0 0; background: var(--orange); box-shadow: 0 0 8px rgba(255,107,26,.6); transition: width .5s; }
+  .lb-bar.neg > i { background: var(--red); box-shadow: 0 0 8px rgba(255,59,59,.6); }
+  .lb-val { font-family: "VT323", ui-monospace, monospace; font-size: 24px; color: var(--text); text-align: right; white-space: nowrap; }
+  .lb-sub { grid-column: 2 / -1; color: var(--muted); font-size: 11px; margin-top: -4px; }
+  @media (max-width: 600px) { .lb-row { grid-template-columns: 28px 1fr 80px; } .lb-bar { grid-column: 2 / -1; grid-row: 2; } }
+  .vdet { margin-top: 12px; } .vdet summary { margin-bottom: 8px; }
+  .card .s2 { color: var(--muted); font-size: 12px; margin-top: 4px; }
   footer { margin-top: 40px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
   details summary { cursor: pointer; color: var(--amber); }
   details p { margin: 6px 0; }
@@ -152,6 +165,22 @@
 
   <section>
     <div class="row2">
+      <h2>Clasificación</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <select id="sel-param"></select>
+        <select id="sel-lb-modo">
+          <option value="total">Totales</option>
+          <option value="media">Media por ronda</option>
+          <option value="ganadas">Rondas ganadas</option>
+        </select>
+      </div>
+    </div>
+    <div class="panel" id="leaderboard"></div>
+    <p class="muted" id="lb-nota"></p>
+  </section>
+
+  <section>
+    <div class="row2">
       <h2>Empleados</h2>
       <select id="sel-modo">
         <option value="media">Media por ronda</option>
@@ -166,6 +195,13 @@
     <h2>Casino</h2>
     <div class="panel tw"><table id="casino"></table></div>
     <p class="muted">Neto = lo que vale lo que sacaste del casino menos lo que apostaste. Lo que se come la casa cuenta como 0.</p>
+  </section>
+
+  <section>
+    <h2>Premios de la vergüenza</h2>
+    <div class="podium" id="verguenza"></div>
+    <details class="vdet"><summary>Ver todos los jugadores</summary><div class="panel tw"><table id="verg-tabla"></table></div></details>
+    <p class="muted">Cuenta todas las rondas, también las de la Compañía. En cada tarjeta, debajo del ganador, sale el segundo.</p>
   </section>
 
   <section class="grid2">
@@ -220,6 +256,29 @@
 (() => {
   const COLORS = getComputedStyle(document.documentElement).getPropertyValue('--series').split(',').map((s) => s.trim());
   const CASINO = [['ruleta', 'Ruleta'], ['blackjack', 'Blackjack'], ['tragaperras', 'Tragaperras'], ['rueda', 'La Rueda']];
+  const MIN_RONDAS = 10; // mínimo de rondas para salir en medias
+
+  // Premios de la vergüenza: [clave, título, formato, detalle]
+  const VERG = [
+    ['luces_apagadas', 'Apagaluces', 'int', (t) => `${fmt.int(t.t_luces_apagadas_con_gente || 0)} con gente dentro`],
+    ['puerta_cerrada_con_gente_fuera', 'Portero traidor', 'int', (t) => `cerró la puerta con gente fuera · ${fmt.int(t.t_puerta_cerrada || 0)} cierres`],
+    ['teletransportes_vivos', 'Teletransportista loco', 'int', (t) => `a gente viva · ${fmt.int(t.t_teletransportes || 0)} en total, ${fmt.int(t.t_teletransportes_inversos || 0)} inversos`],
+    ['abandonados', 'Capitán impaciente', 'int', (t) => `compañeros abandonados · ${fmt.int(t.t_despegues || 0)} despegues`],
+    ['bocina_segundos', 'Pesado de la bocina', 'time', () => 'tirando de la cuerda'],
+    ['ruidos', 'Payaso oficial', 'int', () => 'bocinazos y ruiditos'],
+    ['objetos_soltados', 'Lanzador de chatarra', 'int', () => 'objetos tirados'],
+    ['linterna_segundos', 'Linterna eterna', 'time', () => 'con la linterna encendida'],
+    ['creditos_gastados', 'Comprador compulsivo', 'money', (t) => `${fmt.int(t.t_compras || 0)} compras en la terminal`],
+    ['terminal_segundos', 'Hacker de la terminal', 'time', () => 'usando la terminal'],
+    ['primero_en_morir', 'Primero en caer', 'int', () => 'veces el primer muerto'],
+    ['fuego_amigo_dano', 'Fuego amigo', 'int', (t) => `de daño a compañeros · ${fmt.int(t.t_fuego_amigo_golpes || 0)} golpes`],
+    ['caidas_con_dano', 'Ley de la gravedad', 'int', (t) => `caídas con daño · ${fmt.int(t.t_muertes_caida || 0)} muertes por caída`],
+    ['saltos', 'Saltarín', 'int', () => 'saltos'],
+    ['muertes_en_nave', 'Muerto en casa', 'int', () => 'muertes dentro de la nave'],
+    ['entradas_edificio', 'Puerta giratoria', 'int', () => 'veces que entra al edificio'],
+    ['ultimo_en_volver', 'Por los pelos', 'int', () => 'veces el último en volver a la nave'],
+    ['baile_segundos', 'Rey del baile', 'time', () => 'bailando'],
+  ];
   const ZONAS = [['dentro', 'Dentro', '#ff6b1a'], ['nave', 'Nave', '#4fc3ff'], ['fuera', 'Fuera', '#6cff8c']];
   const fmt = {
     int: d3.format(',d'),
@@ -236,7 +295,7 @@
   const causasDe = (r) => String(r.causas || '').split(',').map((s) => s.trim()).filter(Boolean);
 
   let ALL = [];
-  const state = { campana: 'actual', podio: 'media', modo: 'media', sort: { key: 'a_chatarra', dir: -1 }, desglose: 'luna', jugador: null };
+  const state = { campana: 'actual', podio: 'media', lbParam: 'chatarra', lbModo: 'total', modo: 'media', sort: { key: 'a_chatarra', dir: -1 }, desglose: 'luna', jugador: null };
 
   // ---------- campañas ----------
   function campanas() {
@@ -269,6 +328,7 @@
         c_mejor: d3.max(rs, (r) => n(r.casino_mejor)) || 0, c_peor: d3.min(rs, (r) => n(r.casino_peor)) || 0,
       };
       t.c_neto = t.c_recuperado - t.c_apostado;
+      for (const r of rs) for (const k in r) if (k.startsWith('t_')) t[k] = (t[k] || 0) + n(r[k]);
       for (const g of CASINO) { t['c_' + g[0]] = d3.sum(rs, (r) => n(r['casino_neto_' + g[0]])); t['c_n_' + g[0]] = d3.sum(rs, (r) => n(r['casino_apuestas_' + g[0]])); }
       const vivo = t.dentro + t.nave + t.fuera;
       for (const [z] of ZONAS) t['pct_' + z] = vivo > 0 ? Math.round((100 * t[z]) / vivo) : 0;
@@ -316,13 +376,13 @@
     }
   }
 
-  function drawPodio(tot, totC) {
+  function drawPodio(tot, totC, rowsLuna) {
     const box = document.getElementById('podio'); box.replaceChildren();
     // Para que nadie gane con una sola ronda: cuenta quien haya jugado al menos la mitad de rondas que el que más
     const media = state.podio === 'media';
-    // En medias, para que nadie gane con una sola ronda: cuenta quien haya jugado al menos la mitad de rondas que el que más
+    // En medias solo cuenta quien haya jugado al menos MIN_RONDAS rondas en lunas
     const maxR = d3.max(tot, (t) => t.rondas_luna) || 0;
-    const minR = media ? Math.max(1, Math.ceil(maxR / 2)) : 1;
+    const minR = media ? MIN_RONDAS : 1;
     const elig = tot.filter((t) => t.rondas_luna >= minR);
     const dec = (v) => d3.format('.1f')(v);
     const cats = media ? [
@@ -347,6 +407,16 @@
       c.append(el('div', 'ico', ico), el('div', 'k', k), el('div', 'v', ok ? f(best[key]) : '—'), el('div', 'n', ok ? best.jugador : 'Nadie todavía'));
       box.append(c);
     }
+    // MVP: rondas en las que fue el que más chatarra metió
+    const wins = new Map();
+    for (const [, rs] of d3.group(rowsLuna, (r) => r.ronda_id)) {
+      const top = d3.max(rs, (r) => n(r.chatarra_valor));
+      if (top > 0) for (const r of rs) if (n(r.chatarra_valor) === top) wins.set(r.jugador, (wins.get(r.jugador) || 0) + 1);
+    }
+    const mvp = d3.greatest([...wins], (d) => d[1]);
+    const cm = el('div', 'card good');
+    cm.append(el('div', 'ico', '★'), el('div', 'k', 'MVP de más rondas'), el('div', 'v', mvp ? `${mvp[1]}` : '—'), el('div', 'n', mvp ? `${mvp[0]} · rondas como el que más chatarra` : 'Nadie todavía'));
+    box.append(cm);
     const jug = totC.filter((t) => t.c_apuestas > 0);
     const lucky = d3.greatest(jug, (t) => t.c_neto), worst = d3.least(jug, (t) => t.c_neto);
     for (const [k, t, good, ico] of [['Más suerte en el casino', lucky, true, '♣'], ['La casa se lo agradece', worst, false, '♠']]) {
@@ -357,7 +427,7 @@
       box.append(c);
     }
     document.getElementById('podio-nota').textContent = media
-      ? (maxR > 1 ? `Medias por ronda en lunas (Gordion solo cuenta para el casino). Cuenta quien haya jugado al menos ${minR} ronda${minR === 1 ? '' : 's'}.` : '')
+      ? `Medias por ronda en lunas (Gordion solo cuenta para el casino). Solo entra quien haya jugado al menos ${MIN_RONDAS} rondas${elig.length ? '' : ': todavía nadie llega'}.`
       : 'Totales de las rondas en lunas (Gordion solo cuenta para el casino).';
   }
 
@@ -452,6 +522,126 @@
         if (val != null && i > 0) td.style.color = val > 0 ? 'var(--green)' : val < 0 ? 'var(--red)' : '';
         tr.append(td);
       });
+      tb.append(tr);
+    }
+    t.append(head, tb);
+  }
+
+  // Parámetros de la clasificación: [id, nombre, formato, total(t), media(t) o null, fuente: 'luna' | 'todas']
+  function lbParams() {
+    const dur = (k) => (t) => t[k];
+    // 7º elemento: valor de una fila (una ronda de un jugador), para contar "rondas ganadas"
+    const P = [
+      ['chatarra', 'Chatarra', 'money', (t) => t.chatarra_valor, (t) => t.a_chatarra, 'luna', (r) => n(r.chatarra_valor)],
+      ['objetos', 'Objetos', 'dec', (t) => t.chatarra_objetos, (t) => t.a_objetos, 'luna', (r) => n(r.chatarra_objetos)],
+      ['interior', 'Chatarra interior', 'money', (t) => t.scrap_dentro, (t) => t.a_sdentro, 'luna', (r) => n(r.chatarra_dentro_valor)],
+      ['exterior', 'Chatarra exterior', 'money', (t) => t.scrap_fuera, (t) => t.a_sfuera, 'luna', (r) => n(r.chatarra_fuera_valor)],
+      ['mejor', 'Récord en una ronda', 'money', (t) => t.mejor_ronda, null, 'luna', null],
+      ['muertes', 'Muertes', 'dec', (t) => t.muertes, (t) => t.a_muertes, 'luna', (r) => n(r.muertes)],
+      ['vivo', 'Supervivencia', 'pct', (t) => Math.round((t.a_supervivencia * t.rondas_luna) / 100), (t) => t.a_supervivencia, 'luna', null],
+      ['bajas', 'Bajas', 'dec', (t) => t.bajas, (t) => t.a_bajas, 'luna', (r) => n(r.bajas)],
+      ['dhecho', 'Daño hecho', 'dec', (t) => t.dano_hecho, (t) => t.a_dhecho, 'luna', (r) => n(r.dano_hecho)],
+      ['drecib', 'Daño recibido', 'dec', (t) => t.dano_recibido, (t) => t.a_drecib, 'luna', (r) => n(r.dano_recibido)],
+      ['dist', 'Distancia', 'dist', (t) => t.distancia_m, (t) => t.a_dist, 'luna', (r) => n(r.distancia_m)],
+      ['tdentro', 'Tiempo dentro del edificio', 'time', dur('dentro'), (t) => t.a_dentro, 'luna', (r) => n(r.segundos_dentro)],
+      ['tnave', 'Tiempo en la nave', 'time', dur('nave'), (t) => t.a_nave, 'luna', (r) => n(r.segundos_nave)],
+      ['tfuera', 'Tiempo fuera', 'time', dur('fuera'), (t) => t.a_fuera, 'luna', (r) => n(r.segundos_fuera)],
+      ['rondas', 'Rondas jugadas', 'int', (t) => t.rondas_luna, null, 'luna', null],
+      ['casino', 'Casino (neto)', 'signed', (t) => t.c_neto, (t) => (t.c_apuestas ? t.c_neto / t.c_apuestas : 0), 'todas', (r) => n(r.casino_recuperado) - n(r.casino_apostado)],
+      ['apostado', 'Casino (apostado)', 'money', (t) => t.c_apostado, (t) => (t.c_apuestas ? t.c_apostado / t.c_apuestas : 0), 'todas', (r) => n(r.casino_apostado)],
+    ];
+    for (const [k, title, kind] of VERG) P.push(['v_' + k, title, kind, (t) => t['t_' + k] || 0, (t) => (t.rondas ? (t['t_' + k] || 0) / t.rondas : 0), 'todas', (r) => n(r['t_' + k])]);
+    return P;
+  }
+
+  function fmtLb(kind, v, media) {
+    if (kind === 'signed') return (v > 0 ? '+' : v < 0 ? '−' : '') + fmt.money(Math.abs(v));
+    if (kind === 'pct') return media ? v + '%' : fmt.int(v) + ' rondas';
+    if (kind === 'dec' || (media && kind === 'int')) return media ? d3.format('.2f')(v) : fmt.int(Math.round(v));
+    return fmtV(kind, v);
+  }
+
+  function drawLeaderboard(tot, totC, rowsLuna, rowsTodas) {
+    const P = lbParams();
+    const sp = document.getElementById('sel-param');
+    if (!sp.options.length) {
+      const g1 = document.createElement('optgroup'); g1.label = 'Partida';
+      const g2 = document.createElement('optgroup'); g2.label = 'Premios de la vergüenza';
+      for (const p of P) (p[0].startsWith('v_') ? g2 : g1).append(new Option(p[1], p[0]));
+      sp.append(g1, g2);
+    }
+    sp.value = state.lbParam;
+    const p = P.find((x) => x[0] === state.lbParam) || P[0];
+    const [, name, kind, fTot, fMed, src, fRow] = p;
+    const sm = document.getElementById('sel-lb-modo');
+    let modo = state.lbModo;
+    if (modo === 'media' && fMed == null) modo = 'total';
+    if (modo === 'ganadas' && fRow == null) modo = 'total';
+    sm.value = modo;
+    sm.querySelector('option[value="media"]').disabled = fMed == null;
+    sm.querySelector('option[value="ganadas"]').disabled = fRow == null;
+    const media = modo === 'media', ganadas = modo === 'ganadas';
+    const base = src === 'luna' ? tot : totC;
+    const rondasDe = (t) => (src === 'luna' ? t.rondas_luna : t.rondas);
+    let rows;
+    if (ganadas) {
+      // En cada ronda gana quien tiene el valor más alto (si es mayor que 0); los empates cuentan para todos
+      const fuente = src === 'luna' ? rowsLuna : rowsTodas;
+      const wins = new Map();
+      for (const [, rs] of d3.group(fuente, (r) => r.ronda_id)) {
+        const top = d3.max(rs, fRow);
+        if (!(top > 0)) continue;
+        for (const r of rs) if (fRow(r) === top) wins.set(r.jugador, (wins.get(r.jugador) || 0) + 1);
+      }
+      rows = base.map((t) => ({ t, v: wins.get(t.jugador) || 0 })).filter((r) => r.v > 0);
+    } else {
+      rows = base.filter((t) => !media || rondasDe(t) >= MIN_RONDAS).map((t) => ({ t, v: (media ? fMed : fTot)(t) || 0 }));
+      if (p[0] === 'casino' || p[0] === 'apostado') rows = rows.filter((r) => r.t.c_apuestas > 0);
+    }
+    rows.sort((a, b) => b.v - a.v);
+    const box = document.getElementById('leaderboard'); box.replaceChildren();
+    const fuera = base.filter((t) => media && rondasDe(t) < MIN_RONDAS).map((t) => t.jugador);
+    document.getElementById('lb-nota').textContent = ganadas
+      ? `Rondas en las que ese jugador fue el que más ${name.toLowerCase()} tuvo${src === 'luna' ? ' (rondas en lunas)' : ''}. Los empates cuentan para todos.`
+      : (media ? `Media por ronda${src === 'luna' ? ' en lunas' : ''}. Solo aparece quien tenga al menos ${MIN_RONDAS} rondas.` : (src === 'luna' ? 'Totales de las rondas en lunas.' : 'Totales de todas las rondas, también en la Compañía.'))
+        + (fuera.length ? ` Sin rondas suficientes: ${fuera.join(', ')}.` : '');
+    if (!rows.length) { box.append(empty(media ? `Nadie tiene ${MIN_RONDAS} rondas todavía.` : ganadas ? 'Nadie ha ganado ninguna ronda en esto todavía.' : 'Sin datos todavía.')); return; }
+    const max = d3.max(rows, (r) => Math.abs(r.v)) || 1;
+    rows.forEach((r, i) => {
+      const row = el('div', 'lb-row' + (i < 3 ? ' top' + (i + 1) : ''));
+      const nm = el('div', 'lb-name', r.t.jugador);
+      nm.addEventListener('click', () => { state.jugador = r.t.jugador; render(); document.getElementById('sec-ficha').scrollIntoView({ behavior: 'smooth' }); });
+      const bar = el('div', 'lb-bar' + (r.v < 0 ? ' neg' : '')); const fill = el('i'); fill.style.width = (100 * Math.abs(r.v) / max) + '%'; bar.append(fill);
+      row.append(el('div', 'lb-pos', String(i + 1)), nm, bar, el('div', 'lb-val', ganadas ? `${r.v} ronda${r.v === 1 ? '' : 's'}` : fmtLb(kind, r.v, media)));
+      row.append(el('div', 'lb-sub', ganadas ? `de ${rondasDe(r.t)} jugadas (${Math.round(100 * r.v / Math.max(1, rondasDe(r.t)))}%)` : `${rondasDe(r.t)} ronda${rondasDe(r.t) === 1 ? '' : 's'}`));
+      box.append(row);
+    });
+  }
+
+  function fmtV(kind, v) { return kind === 'time' ? fmt.time(v) : kind === 'money' ? fmt.money(v) : fmt.int(Math.round(v)); }
+
+  function drawVerguenza(totC) {
+    const box = document.getElementById('verguenza'); box.replaceChildren();
+    const icons = ['💡', '🚪', '✨', '🚀', '📯', '🤡', '🗑', '🔦', '💸', '⌨', '☠', '🔨', '🪂', '🐇', '🏠', '🔁', '⏱', '💃'];
+    VERG.forEach(([k, title, kind, sub], i) => {
+      const key = 't_' + k;
+      const ranked = totC.filter((t) => (t[key] || 0) > 0).sort((a, b) => b[key] - a[key]);
+      const c = el('div', 'card');
+      const best = ranked[0];
+      c.append(el('div', 'ico', icons[i] || '★'), el('div', 'k', title), el('div', 'v', best ? fmtV(kind, best[key]) : '—'), el('div', 'n', best ? best.jugador : 'Nadie todavía'));
+      if (best) c.append(el('div', 's2', sub(best)));
+      if (ranked[1]) c.append(el('div', 's2', `2º ${ranked[1].jugador} (${fmtV(kind, ranked[1][key])})`));
+      box.append(c);
+    });
+    const t = document.getElementById('verg-tabla'); t.replaceChildren();
+    const head = el('thead'), hr = el('tr');
+    for (const h of ['Empleado', ...VERG.map((v) => v[1])]) { const th = el('th', null, h); th.style.cursor = 'default'; hr.append(th); }
+    head.append(hr);
+    const tb = el('tbody');
+    for (const r of totC.slice().sort((a, b) => d3.ascending(a.jugador, b.jugador))) {
+      const tr = el('tr');
+      tr.append(el('td', 'name', r.jugador));
+      for (const [k, , kind] of VERG) tr.append(el('td', null, r['t_' + k] ? fmtV(kind, r['t_' + k]) : '—'));
       tb.append(tr);
     }
     t.append(head, tb);
@@ -574,7 +764,7 @@
     t.append(head, tb);
   }
 
-  function drawFicha(tot) {
+  function drawFicha(tot, totC) {
     const sel = document.getElementById('sel-jugador'), box = document.getElementById('ficha');
     const names = tot.map((t) => t.jugador).sort(d3.ascending);
     if (!names.includes(state.jugador)) state.jugador = names[0] || null;
@@ -605,6 +795,7 @@
       ['Fuera', fmt.time(r.a_fuera), `${r.pct_fuera}% del tiempo vivo`],
       ['Casino', r.c_apuestas ? sg(r.c_neto) : '—', r.c_apuestas ? `${r.c_apuestas} apuestas · ${sg(Math.round(r.a_c_neto))} por apuesta` : 'No ha apostado', r.c_apuestas ? (r.c_neto >= 0 ? 'good' : 'bad') : ''],
       ['Mejor ronda', fmt.money(r.mejor_ronda), r.mejor_luna ? `en ${r.mejor_luna}` : ''],
+      ['Premios de la vergüenza', (() => { const c = totC.find((x) => x.jugador === r.jugador) || {}; const won = VERG.filter(([k]) => { const key = 't_' + k; const best = d3.greatest(totC, (x) => x[key] || 0); return best && best.jugador === r.jugador && (c[key] || 0) > 0; }).map((v) => v[1]); return won.length ? won.join(', ') : 'Ninguno (de momento)'; })(), '', 'txt'],
       ['Luna favorita', r.luna_favorita, '', 'txt'],
       ['Muerte más habitual', r.muerte_habitual, '', 'txt'],
     ];
@@ -639,10 +830,12 @@
     for (const t of tot) { const c = totC.find((x) => x.jugador === t.jugador); if (c) for (const k of casinoKeys) t[k] = c[k]; }
     const jugadores = Array.from(new Set(rows.map((r) => r.jugador))).sort(d3.ascending);
     const color = (j) => COLORS[jugadores.indexOf(j) % COLORS.length];
-    drawCuota(todas); drawPodio(tot, totC); drawTabla(tot); drawCasino(totC); drawRondas(rows, jugadores, color); drawCausas(rows, jugadores, color); drawDesglose(rows); drawFicha(tot);
+    drawCuota(todas); drawPodio(tot, totC, rows); drawTabla(tot); drawCasino(totC); drawVerguenza(totC); drawLeaderboard(tot, totC, rows, todas); drawRondas(rows, jugadores, color); drawCausas(rows, jugadores, color); drawDesglose(rows); drawFicha(tot, totC);
   }
 
   document.getElementById('sel-campana').addEventListener('change', (e) => { state.campana = e.target.value; render(); });
+  document.getElementById('sel-param').addEventListener('change', (e) => { state.lbParam = e.target.value; render(); });
+  document.getElementById('sel-lb-modo').addEventListener('change', (e) => { state.lbModo = e.target.value; render(); });
   document.getElementById('sel-podio').addEventListener('change', (e) => { state.podio = e.target.value; render(); });
   document.getElementById('sel-modo').addEventListener('change', (e) => { state.modo = e.target.value; render(); });
   document.getElementById('sel-desglose').addEventListener('change', (e) => { state.desglose = e.target.value; render(); });

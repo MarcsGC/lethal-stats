@@ -127,6 +127,7 @@
   @media (max-width: 600px) { .lb-row { grid-template-columns: 28px 1fr 80px; } .lb-bar { grid-column: 2 / -1; grid-row: 2; } }
   .vdet { margin-top: 12px; } .vdet summary { margin-bottom: 8px; }
   .card .s2 { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .card .d { color: #b8a993; font-size: 11.5px; line-height: 1.35; margin-top: 4px; min-height: 5.4em; padding-right: 34px; }
   footer { margin-top: 40px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
   details summary { cursor: pointer; color: var(--amber); }
   details p { margin: 6px 0; }
@@ -260,24 +261,24 @@
 
   // Premios de la vergüenza: [clave, título, formato, detalle]
   const VERG = [
-    ['luces_apagadas', 'Apagaluces', 'int', (t) => `${fmt.int(t.t_luces_apagadas_con_gente || 0)} con gente dentro`],
-    ['puerta_cerrada_con_gente_fuera', 'Portero traidor', 'int', (t) => `cerró la puerta con gente fuera · ${fmt.int(t.t_puerta_cerrada || 0)} cierres`],
-    ['teletransportes_vivos', 'Teletransportista loco', 'int', (t) => `a gente viva · ${fmt.int(t.t_teletransportes || 0)} en total, ${fmt.int(t.t_teletransportes_inversos || 0)} inversos`],
-    ['abandonados', 'Capitán impaciente', 'int', (t) => `compañeros abandonados · ${fmt.int(t.t_despegues || 0)} despegues`],
-    ['bocina_segundos', 'Pesado de la bocina', 'time', () => 'tirando de la cuerda'],
-    ['ruidos', 'Payaso oficial', 'int', () => 'bocinazos y ruiditos'],
-    ['objetos_soltados', 'Lanzador de chatarra', 'int', () => 'objetos tirados'],
-    ['linterna_segundos', 'Linterna eterna', 'time', () => 'con la linterna encendida'],
-    ['creditos_gastados', 'Comprador compulsivo', 'money', (t) => `${fmt.int(t.t_compras || 0)} compras en la terminal`],
-    ['terminal_segundos', 'Hacker de la terminal', 'time', () => 'usando la terminal'],
-    ['primero_en_morir', 'Primero en caer', 'int', () => 'veces el primer muerto'],
-    ['fuego_amigo_dano', 'Fuego amigo', 'int', (t) => `de daño a compañeros · ${fmt.int(t.t_fuego_amigo_golpes || 0)} golpes`],
-    ['caidas_con_dano', 'Ley de la gravedad', 'int', (t) => `caídas con daño · ${fmt.int(t.t_muertes_caida || 0)} muertes por caída`],
-    ['saltos', 'Saltarín', 'int', () => 'saltos'],
-    ['muertes_en_nave', 'Muerto en casa', 'int', () => 'muertes dentro de la nave'],
-    ['entradas_edificio', 'Puerta giratoria', 'int', () => 'veces que entra al edificio'],
-    ['ultimo_en_volver', 'Por los pelos', 'int', () => 'veces el último en volver a la nave'],
-    ['baile_segundos', 'Rey del baile', 'time', () => 'bailando'],
+    ['luces_apagadas', 'Apagaluces', 'int', (t) => `${fmt.int(t.t_luces_apagadas_con_gente || 0)} con gente dentro`, 'Veces que apaga la luz de la nave (se apunta a quien está junto al interruptor).'],
+    ['puerta_cerrada_con_gente_fuera', 'Portero traidor', 'int', (t) => `cerró la puerta con gente fuera · ${fmt.int(t.t_puerta_cerrada || 0)} cierres`, 'Veces que cierra la puerta de la nave con algún compañero vivo fuera.'],
+    ['teletransportes_vivos', 'Teletransportista loco', 'int', (t) => `a gente viva · ${fmt.int(t.t_teletransportes || 0)} en total, ${fmt.int(t.t_teletransportes_inversos || 0)} inversos`, 'Veces que usa el teletransportador para traer a un compañero que estaba vivo (no hacía falta).'],
+    ['abandonados', 'Capitán impaciente', 'int', (t) => `compañeros abandonados · ${fmt.int(t.t_despegues || 0)} despegues`, 'Compañeros vivos que se quedaron fuera cuando tiró de la palanca para despegar.'],
+    ['bocina_segundos', 'Pesado de la bocina', 'time', () => 'tirando de la cuerda', 'Tiempo tirando de la cuerda de la bocina de la nave.'],
+    ['ruidos', 'Payaso oficial', 'int', () => 'bocinazos y ruiditos', 'Veces que toca la bocina de payaso, la bocina de aire o el cojín de pedos.'],
+    ['objetos_soltados', 'Lanzador de chatarra', 'int', () => 'objetos tirados', 'Objetos que suelta o lanza al suelo.'],
+    ['linterna_segundos', 'Linterna eterna', 'time', () => 'con la linterna encendida', 'Tiempo con una linterna encendida (en la mano o en el bolsillo).'],
+    ['creditos_gastados', 'Comprador compulsivo', 'money', (t) => `${fmt.int(t.t_compras || 0)} compras en la terminal`, 'Créditos gastados en compras de la terminal.'],
+    ['terminal_segundos', 'Hacker de la terminal', 'time', () => 'usando la terminal', 'Tiempo usando la terminal de la nave.'],
+    ['primero_en_morir', 'Primero en caer', 'int', () => 'veces el primer muerto', 'Rondas en las que fue el primero en morir.'],
+    ['fuego_amigo_dano', 'Fuego amigo', 'int', (t) => `de daño a compañeros · ${fmt.int(t.t_fuego_amigo_golpes || 0)} golpes`, 'Daño hecho a compañeros (palazos y demás golpes).'],
+    ['caidas_con_dano', 'Ley de la gravedad', 'int', (t) => `caídas con daño · ${fmt.int(t.t_muertes_caida || 0)} muertes por caída`, 'Veces que se hace daño al caer desde altura.'],
+    ['saltos', 'Saltarín', 'int', () => 'saltos', 'Número de saltos.'],
+    ['muertes_en_nave', 'Muerto en casa', 'int', () => 'muertes dentro de la nave', 'Veces que muere dentro de la nave.'],
+    ['entradas_edificio', 'Puerta giratoria', 'int', () => 'veces que entra al edificio', 'Veces que entra en el edificio.'],
+    ['ultimo_en_volver', 'Por los pelos', 'int', () => 'veces el último en volver a la nave', 'Rondas en las que fue el último en subir a la nave, en los 20 segundos antes de despegar.'],
+    ['baile_segundos', 'Rey del baile', 'time', () => 'bailando', 'Tiempo haciendo bailes o emotes.'],
   ];
   const ZONAS = [['dentro', 'Dentro', '#ff6b1a'], ['nave', 'Nave', '#4fc3ff'], ['fuera', 'Fuera', '#6cff8c']];
   const fmt = {
@@ -601,10 +602,11 @@
     rows.sort((a, b) => b.v - a.v);
     const box = document.getElementById('leaderboard'); box.replaceChildren();
     const fuera = base.filter((t) => media && rondasDe(t) < MIN_RONDAS).map((t) => t.jugador);
-    document.getElementById('lb-nota').textContent = ganadas
+    const vdesc = p[0].startsWith('v_') ? (VERG.find((v) => 'v_' + v[0] === p[0]) || [])[4] : '';
+    document.getElementById('lb-nota').textContent = (vdesc ? vdesc + ' ' : '') + (ganadas
       ? `Rondas en las que ese jugador fue el que más ${name.toLowerCase()} tuvo${src === 'luna' ? ' (rondas en lunas)' : ''}. Los empates cuentan para todos.`
       : (media ? `Media por ronda${src === 'luna' ? ' en lunas' : ''}. Solo aparece quien tenga al menos ${MIN_RONDAS} rondas.` : (src === 'luna' ? 'Totales de las rondas en lunas.' : 'Totales de todas las rondas, también en la Compañía.'))
-        + (fuera.length ? ` Sin rondas suficientes: ${fuera.join(', ')}.` : '');
+        + (fuera.length ? ` Sin rondas suficientes: ${fuera.join(', ')}.` : ''));
     if (!rows.length) { box.append(empty(media ? `Nadie tiene ${MIN_RONDAS} rondas todavía.` : ganadas ? 'Nadie ha ganado ninguna ronda en esto todavía.' : 'Sin datos todavía.')); return; }
     const max = d3.max(rows, (r) => Math.abs(r.v)) || 1;
     rows.forEach((r, i) => {
@@ -623,12 +625,13 @@
   function drawVerguenza(totC) {
     const box = document.getElementById('verguenza'); box.replaceChildren();
     const icons = ['💡', '🚪', '✨', '🚀', '📯', '🤡', '🗑', '🔦', '💸', '⌨', '☠', '🔨', '🪂', '🐇', '🏠', '🔁', '⏱', '💃'];
-    VERG.forEach(([k, title, kind, sub], i) => {
+    VERG.forEach(([k, title, kind, sub, desc], i) => {
       const key = 't_' + k;
       const ranked = totC.filter((t) => (t[key] || 0) > 0).sort((a, b) => b[key] - a[key]);
       const c = el('div', 'card');
       const best = ranked[0];
-      c.append(el('div', 'ico', icons[i] || '★'), el('div', 'k', title), el('div', 'v', best ? fmtV(kind, best[key]) : '—'), el('div', 'n', best ? best.jugador : 'Nadie todavía'));
+      c.title = desc;
+      c.append(el('div', 'ico', icons[i] || '★'), el('div', 'k', title), el('div', 'd', desc), el('div', 'v', best ? fmtV(kind, best[key]) : '—'), el('div', 'n', best ? best.jugador : 'Nadie todavía'));
       if (best) c.append(el('div', 's2', sub(best)));
       if (ranked[1]) c.append(el('div', 's2', `2º ${ranked[1].jugador} (${fmtV(kind, ranked[1][key])})`));
       box.append(c);
